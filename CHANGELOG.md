@@ -7,6 +7,11 @@ All notable changes are documented here. The format follows
 
 ### Fixed
 
+- Dependency advisories: SQLx 0.9 (audited dynamic SQL wrapped in
+  `AssertSqlSafe`), `libsqlite3-sys` 0.39.1 for CVE-2026-119375, and updated
+  `url`, `pin-project-lite`, and vulnerable npm transitive dependencies. The
+  unmaintained `chrono` advisory is documented in `deny.toml` pending a move to
+  `time`.
 - Access logs now include the request ID; static assets log at DEBUG and
   failed probes log at WARN, and readiness `503`s no longer count as
   application errors in metrics.

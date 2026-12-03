@@ -333,8 +333,10 @@ pub async fn backup_to(pool: &SqlitePool, destination: &Path) -> anyhow::Result<
         );
     }
 
+    // The destination is a local filesystem path supplied by the operator, not request data.
+    // Single quotes are doubled, which is SQLite's escape for a string literal.
     let escaped = destination.to_string_lossy().replace('\'', "''");
-    sqlx::query(&format!("VACUUM INTO '{escaped}'"))
+    sqlx::query(sqlx::AssertSqlSafe(format!("VACUUM INTO '{escaped}'")))
         .execute(pool)
         .await
         .with_context(|| {

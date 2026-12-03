@@ -4,6 +4,12 @@ all-features = true
 [advisories]
 version = 2
 yanked = "deny"
+# chrono is unmaintained (RUSTSEC-2026-0543), not vulnerable. SQLx 0.9 still depends on it when
+# the `chrono` feature is enabled, and replacing DateTime<Utc> across the API, database, and
+# export formats is a separate migration. Revisit when SQLx supports `time` as a drop-in.
+ignore = [
+    { id = "RUSTSEC-2026-0543", reason = "chrono is unmaintained, not vulnerable; tracked for migration to `time`" },
+]
 
 [licenses]
 version = 2

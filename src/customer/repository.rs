@@ -270,7 +270,7 @@ async fn count_customers(
     binds: &[String],
 ) -> Result<i64, RepositoryError> {
     let sql = format!("SELECT COUNT(*) FROM customers{}", where_clause(conditions));
-    let mut query = sqlx::query_scalar::<_, i64>(&sql);
+    let mut query = sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(&*sql));
     for value in binds {
         query = query.bind(value);
     }
@@ -307,7 +307,7 @@ pub async fn list(
          ORDER BY {} LIMIT ? OFFSET ?",
         filter.sort.order_sql()
     );
-    let mut list_query = sqlx::query_as::<_, PageRow>(&list_sql);
+    let mut list_query = sqlx::query_as::<_, PageRow>(sqlx::AssertSqlSafe(&*list_sql));
     for value in &binds {
         list_query = list_query.bind(value);
     }
@@ -382,7 +382,7 @@ pub async fn stats(
          FROM customers{}",
         where_clause(&conditions)
     );
-    let mut query = sqlx::query_as::<_, CustomerStats>(&sql);
+    let mut query = sqlx::query_as::<_, CustomerStats>(sqlx::AssertSqlSafe(&*sql));
     for value in binds {
         query = query.bind(value);
     }
@@ -437,12 +437,14 @@ pub async fn get_any_on(
     connection: &mut SqliteConnection,
     id: i64,
 ) -> Result<Option<Customer>, RepositoryError> {
-    sqlx::query_as::<_, CustomerRow>(&format!("SELECT {COLUMNS} FROM customers WHERE id = ?"))
-        .bind(id)
-        .fetch_optional(&mut *connection)
-        .await?
-        .map(Customer::try_from)
-        .transpose()
+    sqlx::query_as::<_, CustomerRow>(sqlx::AssertSqlSafe(format!(
+        "SELECT {COLUMNS} FROM customers WHERE id = ?"
+    )))
+    .bind(id)
+    .fetch_optional(&mut *connection)
+    .await?
+    .map(Customer::try_from)
+    .transpose()
 }
 
 /// Insert a validated customer and return the persisted row.
@@ -471,13 +473,13 @@ pub async fn create_on(
     customer: &NewCustomer,
 ) -> Result<Customer, RepositoryError> {
     let now = Utc::now();
-    let row = sqlx::query_as::<_, CustomerRow>(&format!(
+    let row = sqlx::query_as::<_, CustomerRow>(sqlx::AssertSqlSafe(format!(
         "INSERT INTO customers
             (first_name, last_name, email, phone, company, status, notes,
              search_text, created_at, updated_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          RETURNING {COLUMNS}"
-    ))
+    )))
     .bind(&customer.first_name)
     .bind(&customer.last_name)
     .bind(customer.email.as_str())
@@ -531,14 +533,14 @@ pub async fn update_on(
 
     let row = match expected_version {
         Some(expected_version) => {
-            sqlx::query_as::<_, CustomerRow>(&format!(
+            sqlx::query_as::<_, CustomerRow>(sqlx::AssertSqlSafe(format!(
                 "UPDATE customers
                  SET first_name = ?, last_name = ?, email = ?, phone = ?, company = ?,
                      status = ?, notes = ?, search_text = ?, updated_at = ?,
                      version = version + 1
                  WHERE id = ? AND deleted_at IS NULL AND version = ?
                  RETURNING {COLUMNS}"
-            ))
+            )))
             .bind(&customer.first_name)
             .bind(&customer.last_name)
             .bind(customer.email.as_str())
@@ -554,14 +556,14 @@ pub async fn update_on(
             .await?
         }
         None => {
-            sqlx::query_as::<_, CustomerRow>(&format!(
+            sqlx::query_as::<_, CustomerRow>(sqlx::AssertSqlSafe(format!(
                 "UPDATE customers
                  SET first_name = ?, last_name = ?, email = ?, phone = ?, company = ?,
                      status = ?, notes = ?, search_text = ?, updated_at = ?,
                      version = version + 1
                  WHERE id = ? AND deleted_at IS NULL
                  RETURNING {COLUMNS}"
-            ))
+            )))
             .bind(&customer.first_name)
             .bind(&customer.last_name)
             .bind(customer.email.as_str())
@@ -620,12 +622,12 @@ pub async fn soft_delete_on(
     let now = Utc::now();
     let row = match expected_version {
         Some(expected_version) => {
-            sqlx::query_as::<_, CustomerRow>(&format!(
+            sqlx::query_as::<_, CustomerRow>(sqlx::AssertSqlSafe(format!(
                 "UPDATE customers
                  SET deleted_at = ?, updated_at = ?, version = version + 1
                  WHERE id = ? AND deleted_at IS NULL AND version = ?
                  RETURNING {COLUMNS}"
-            ))
+            )))
             .bind(now)
             .bind(now)
             .bind(id)
@@ -634,12 +636,12 @@ pub async fn soft_delete_on(
             .await?
         }
         None => {
-            sqlx::query_as::<_, CustomerRow>(&format!(
+            sqlx::query_as::<_, CustomerRow>(sqlx::AssertSqlSafe(format!(
                 "UPDATE customers
                  SET deleted_at = ?, updated_at = ?, version = version + 1
                  WHERE id = ? AND deleted_at IS NULL
                  RETURNING {COLUMNS}"
-            ))
+            )))
             .bind(now)
             .bind(now)
             .bind(id)
@@ -688,12 +690,12 @@ pub async fn restore_on(
     let now = Utc::now();
     let row = match expected_version {
         Some(expected_version) => {
-            sqlx::query_as::<_, CustomerRow>(&format!(
+            sqlx::query_as::<_, CustomerRow>(sqlx::AssertSqlSafe(format!(
                 "UPDATE customers
                  SET deleted_at = NULL, updated_at = ?, version = version + 1
                  WHERE id = ? AND deleted_at IS NOT NULL AND version = ?
                  RETURNING {COLUMNS}"
-            ))
+            )))
             .bind(now)
             .bind(id)
             .bind(expected_version)
@@ -701,12 +703,12 @@ pub async fn restore_on(
             .await?
         }
         None => {
-            sqlx::query_as::<_, CustomerRow>(&format!(
+            sqlx::query_as::<_, CustomerRow>(sqlx::AssertSqlSafe(format!(
                 "UPDATE customers
                  SET deleted_at = NULL, updated_at = ?, version = version + 1
                  WHERE id = ? AND deleted_at IS NOT NULL
                  RETURNING {COLUMNS}"
-            ))
+            )))
             .bind(now)
             .bind(id)
             .fetch_optional(&mut *connection)
@@ -752,12 +754,12 @@ pub async fn set_status_on(
     status: CustomerStatus,
 ) -> Result<Customer, RepositoryError> {
     let now = Utc::now();
-    let row = sqlx::query_as::<_, CustomerRow>(&format!(
+    let row = sqlx::query_as::<_, CustomerRow>(sqlx::AssertSqlSafe(format!(
         "UPDATE customers
          SET status = ?, updated_at = ?, version = version + 1
          WHERE id = ? AND deleted_at IS NULL
          RETURNING {COLUMNS}"
-    ))
+    )))
     .bind(status.as_str())
     .bind(now)
     .bind(id)
@@ -826,7 +828,7 @@ const MAX_DUPLICATE_MEMBERS: usize = 50;
 /// Returns [`RepositoryError::Database`] on SQL failure or [`RepositoryError::CorruptData`] if a
 /// stored status is invalid.
 pub async fn duplicates(pool: &SqlitePool) -> Result<(Vec<DuplicateGroup>, bool), RepositoryError> {
-    let rows: Vec<DuplicateRow> = sqlx::query_as(&format!(
+    let rows: Vec<DuplicateRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "WITH keys AS (
              SELECT 'phone' AS field, lower(trim(phone)) AS value
              FROM customers
@@ -847,7 +849,7 @@ pub async fn duplicates(pool: &SqlitePool) -> Result<(Vec<DuplicateGroup>, bool)
             OR (k.field = 'name'
                 AND lower(trim(c.first_name) || ' ' || trim(c.last_name)) = k.value))
          ORDER BY k.field, k.value, c.id"
-    ))
+    )))
     .bind(MAX_DUPLICATE_GROUPS as i64 + 1)
     .fetch_all(pool)
     .await?;
@@ -1188,7 +1190,7 @@ pub async fn export_all(
         "SELECT {COLUMNS} FROM customers{} ORDER BY id ASC LIMIT ?",
         where_clause(&conditions)
     );
-    let mut query = sqlx::query_as::<_, CustomerRow>(&sql);
+    let mut query = sqlx::query_as::<_, CustomerRow>(sqlx::AssertSqlSafe(&*sql));
     for value in binds {
         query = query.bind(value);
     }
