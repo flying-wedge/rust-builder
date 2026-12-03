@@ -31,6 +31,11 @@ RUN mkdir -p src \
 COPY src ./src
 COPY migrations ./migrations
 
+# Docker preserves build-context mtimes, which are often older than the stub
+# compiled in the dependency-cache layer above. Refresh them so Cargo rebuilds
+# the real binary instead of reusing `fn main() {}`.
+RUN find src migrations -type f -exec touch {} +
+
 # Cargo registry/git caches live outside the image layer. The target directory is
 # deliberately not a cache mount because it must be copied into the runtime stage.
 RUN --mount=type=cache,target=/usr/local/cargo/registry \

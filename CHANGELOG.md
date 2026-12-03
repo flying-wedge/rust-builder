@@ -7,6 +7,15 @@ All notable changes are documented here. The format follows
 
 ### Fixed
 
+- Dependency review now uses the current action release and is advisory at the
+  step level (job-level `continue-on-error` is ignored), with the repository
+  dependency graph enabled so the check can run.
+- The production image now rebuilds from the real sources; Docker restored older
+  file mtimes, so Cargo reused the `fn main() {}` dependency-cache stub and the
+  container exited immediately.
+- The theme is applied by a synchronous `<head>` bootstrap before first paint,
+  avoiding a light-theme flash and stale colour measurements, and the browser
+  suite recognises Firefox's `NS_ERROR_OFFLINE` during offline tests.
 - Dependency advisories: SQLx 0.9 (audited dynamic SQL wrapped in
   `AssertSqlSafe`), `libsqlite3-sys` 0.39.1 for CVE-2026-119375, and updated
   `url`, `pin-project-lite`, and vulnerable npm transitive dependencies. The
