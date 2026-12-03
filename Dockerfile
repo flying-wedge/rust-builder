@@ -8,7 +8,7 @@
 # both images to an immutable `@sha256:...` digest and let Dependabot bump it.
 # TODO: add digest pins when the release pipeline can verify them.
 
-FROM rust:1.99.1-slim-bookworm AS builder
+FROM rust:1.100.0-slim-bookworm AS builder
 
 # hadolint ignore=DL3008
 RUN apt-get update \
