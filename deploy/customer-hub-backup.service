@@ -1,0 +1,59 @@
+[Unit]
+Description=Customer Hub encrypted SQLite backup
+Documentation=file:/opt/customer-hub/docs/runbook.md
+After=customer-hub.service
+# A backup of a stopped database is still valid, so this unit does not require
+# the application to be running.
+
+[Service]
+Type=oneshot
+User=customer-hub
+Group=customer-hub
+WorkingDirectory=/opt/customer-hub
+# Defaults first; /etc/customer-hub/backup.env may override them.
+Environment=DATABASE_PATH=/var/lib/customer-hub/customer-hub.db
+Environment=BACKUP_DIR=/var/lib/customer-hub/backups
+Environment=BACKUP_RETENTION=14
+EnvironmentFile=-/etc/customer-hub/backup.env
+ExecStart=/opt/customer-hub/scripts/backup.sh
+TimeoutStartSec=600
+UMask=0077
+StateDirectory=customer-hub
+StateDirectoryMode=0700
+
+# Hardening
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+PrivateMounts=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectClock=true
+ProtectHostname=true
+ProtectKernelLogs=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+ProtectProc=invisible
+ProcSubset=pid
+KeyringMode=private
+RestrictSUIDSGID=true
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictAddressFamilies=AF_UNIX
+LockPersonality=true
+MemoryDenyWriteExecute=true
+RemoveIPC=true
+CapabilityBoundingSet=
+AmbientCapabilities=
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+ReadWritePaths=/var/lib/customer-hub
+
+MemoryMax=256M
+TasksMax=32
+LimitCORE=0
+Nice=10
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7

@@ -1,0 +1,162 @@
+# Hardened local deployment.
+#
+# Default: the application only, bound to loopback.
+#   docker compose up --build
+#
+# Public edge: application + Traefik (TLS, basic auth, rate limiting, headers).
+#   cp deploy/traefik/users.example deploy/traefik/users   # then edit
+#   edit deploy/traefik/dynamic.yml                        # set your hostname
+#   ACME_EMAIL=you@example.com docker compose --profile proxy up --build -d
+#
+# One-shot backup through the application's own SQLite backup command:
+#   docker compose --profile backup run --rm backup
+#
+# The proxy and backup profiles are opt-in; the default service stays
+# loopback-only even when they are enabled.
+
+services:
+  customer-hub:
+    build: .
+    image: customer-hub:local
+    restart: unless-stopped
+    ports:
+      # Loopback-only by default. The proxy profile reaches the app over the
+      # Compose network, not through this published port.
+      - "127.0.0.1:3000:3000"
+    environment:
+      ALLOW_PUBLIC_BIND: "1"
+      # Add the hostname/IP you actually browse to. `*` disables the check.
+      # Keep 127.0.0.1 for the image healthcheck and customer-hub for the
+      # Traefik backend healthcheck (Host: customer-hub:3000).
+      ALLOWED_HOSTS: "localhost,127.0.0.1,customer-hub"
+      # Optional auth. AUTH_TOKENS is name:role:token[,name:role:token]; AUTH_TOKEN
+      # remains the single-token compatibility path.
+      AUTH_TOKEN: "${AUTH_TOKEN:-}"
+      AUTH_TOKENS: "${AUTH_TOKENS:-}"
+      # Optional explicit browser origins for cross-origin API clients.
+      CORS_ALLOWED_ORIGINS: "${CORS_ALLOWED_ORIGINS:-}"
+      SHUTDOWN_TIMEOUT_SECS: "8"
+    volumes:
+      - customer-hub-data:/data
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 30s
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+          pids: 128
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # Reverse proxy profile. Terminates TLS with ACME, requires HTTP basic auth,
+  # rate-limits requests, and sets HSTS and other security headers.
+  proxy:
+    image: traefik:v3.1
+    profiles:
+      - proxy
+    restart: unless-stopped
+    depends_on:
+      - customer-hub
+    command:
+      - --global.checknewversion=false
+      - --global.sendanonymoususage=false
+      - --log.level=INFO
+      - --accesslog=true
+      - --accesslog.format=json
+      - --entrypoints.web.address=:80
+      - --entrypoints.websecure.address=:443
+      - --entrypoints.web.http.redirections.entryPoint.to=websecure
+      - --entrypoints.web.http.redirections.entryPoint.scheme=https
+      - --providers.file.directory=/etc/traefik/dynamic
+      - --providers.file.watch=true
+      - --ping=true
+      - --ping.entryPoint=traefik
+      - --entrypoints.traefik.address=:8080
+      - --metrics.prometheus=true
+      - --metrics.prometheus.entryPoint=traefik
+      - --metrics.prometheus.addEntryPointsLabels=true
+      - --metrics.prometheus.addServicesLabels=true
+      - --metrics.prometheus.addRoutersLabels=true
+      - --certificatesresolvers.le.acme.email=${ACME_EMAIL:-admin@example.com}
+      - --certificatesresolvers.le.acme.storage=/letsencrypt/acme.json
+      - --certificatesresolvers.le.acme.httpchallenge.entrypoint=web
+    environment:
+      TZ: UTC
+    ports:
+      - "80:80"
+      - "443:443"
+      # Prometheus scrapes this on the host. Do not publish it on a public
+      # interface; it has no authentication of its own.
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - ./deploy/traefik/dynamic.yml:/etc/traefik/dynamic/dynamic.yml:ro
+      # Create this file from users.example before starting the profile. For a
+      # real deployment prefer a path outside the repository/build context:
+      #   TRAEFIK_USERS_FILE=/etc/customer-hub/traefik-users
+      - ${TRAEFIK_USERS_FILE:-./deploy/traefik/users}:/etc/traefik/users:ro
+      - traefik-letsencrypt:/letsencrypt
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 128
+    healthcheck:
+      test: ["CMD", "traefik", "healthcheck", "--ping"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # Opt-in online backup using the binary's SQLite backup support. For
+  # encryption, retention, checksums, and offsite copies use scripts/backup.sh
+  # from the systemd timer (see deploy/customer-hub-backup.timer) or run it on
+  # the host against the mounted volume.
+  backup:
+    build: .
+    image: customer-hub:local
+    profiles:
+      - backup
+    restart: "no"
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        set -eu
+        mkdir -p /data/backups
+        exec customer-hub backup "/data/backups/customer-hub-$$(date -u +%Y%m%dT%H%M%SZ).db"
+    environment:
+      DATABASE_URL: sqlite:///data/customer-hub.db
+      LOG_FORMAT: json
+      RUST_LOG: customer_hub=info
+    volumes:
+      - customer-hub-data:/data
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 32
+    user: "10001:10001"
+
+volumes:
+  customer-hub-data:
+  traefik-letsencrypt:

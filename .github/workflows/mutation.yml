@@ -1,0 +1,101 @@
+name: Mutation testing
+
+on:
+  schedule:
+    - cron: "0 4 * * 1"
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  mutants:
+    name: cargo-mutants (full shard ${{ matrix.shard }}/4)
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Install the pinned Rust toolchain
+        uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          toolchain: 1.99.1
+      - name: Cache Rust build artifacts
+        uses: Swatinem/rust-cache@2201cc584a476d1b508be977bbe4b7d1c7a52e9c # v2.9.3
+      - name: Install cargo-mutants
+        uses: taiki-e/install-action@1919c4a95903d2c33e4a221102edca87309fc14b # v2.89.0
+        with:
+          tool: cargo-mutants@27.1.0
+      - name: Run mutation tests (shard ${{ matrix.shard }}/4)
+        run: cargo mutants --timeout 120 --shard "${{ matrix.shard }}/4" --output "mutants-shard-${{ matrix.shard }}"
+      - name: Upload mutation results
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: mutants-full-${{ matrix.shard }}
+          path: mutants-shard-${{ matrix.shard }}
+          if-no-files-found: ignore
+
+  mutants-report:
+    name: Mutation score
+    if: always() && github.event_name != 'pull_request'
+    needs: mutants
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # Advisory until the threshold in .github/mutants-threshold.json has been
+    # stable for a few weekly runs; set advisory=false there to enforce it.
+    continue-on-error: true
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Download shard results
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: mutants-full-*
+          path: mutants
+          merge-multiple: true
+      - name: Check the mutation score
+        run: node .github/scripts/check-mutants.mjs mutants
+
+  mutants-diff:
+    name: cargo-mutants (changed lines)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+      - name: Install the pinned Rust toolchain
+        uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          toolchain: 1.99.1
+      - name: Cache Rust build artifacts
+        uses: Swatinem/rust-cache@2201cc584a476d1b508be977bbe4b7d1c7a52e9c # v2.9.3
+      - name: Install cargo-mutants
+        uses: taiki-e/install-action@1919c4a95903d2c33e4a221102edca87309fc14b # v2.89.0
+        with:
+          tool: cargo-mutants@27.1.0
+      - name: Mutate only changed Rust lines
+        run: |
+          git fetch origin "${{ github.base_ref }}" --depth=1
+          git diff "origin/${{ github.base_ref }}...HEAD" -- '*.rs' > mutants.diff
+          if [ -s mutants.diff ]; then
+            cargo mutants --in-diff mutants.diff --timeout 120
+          else
+            echo "No Rust changes in this pull request."
+          fi
+      - name: Upload mutation results
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: mutants-diff
+          path: mutants.out
+          if-no-files-found: ignore

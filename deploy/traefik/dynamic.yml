@@ -1,0 +1,63 @@
+# Traefik file-provider configuration for the optional `proxy` profile.
+#
+# Replace customer-hub.example.com with the DNS name that points at this host.
+# Keep the app on 127.0.0.1 or the private Compose network; only this proxy
+# should listen on 80/443.
+#
+# Authentication lives in /etc/traefik/users (mounted from
+# deploy/traefik/users). Generate it with:
+#   htpasswd -nB admin > deploy/traefik/users   # prompts for the password
+# One `user:bcrypt-hash` line per account. Protect that file with mode 0600.
+
+http:
+  routers:
+    customer-hub:
+      rule: "Host(`customer-hub.example.com`)"
+      entryPoints:
+        - websecure
+      service: customer-hub@file
+      middlewares:
+        - security-headers@file
+        - rate-limit@file
+        - basic-auth@file
+      tls:
+        certResolver: le
+
+  middlewares:
+    basic-auth:
+      basicAuth:
+        usersFile: /etc/traefik/users
+        removeHeader: true
+
+    # 20 requests/second sustained, bursts of 40. Tune to your traffic; keep it
+    # low because this is a single-user directory, not a public API.
+    rate-limit:
+      rateLimit:
+        average: 20
+        burst: 40
+        period: 1s
+
+    security-headers:
+      headers:
+        stsSeconds: 31536000
+        stsIncludeSubdomains: true
+        stsPreload: true
+        forceSTSHeader: true
+        contentTypeNosniff: true
+        frameDeny: true
+        referrerPolicy: no-referrer
+        permissionsPolicy: "camera=(), microphone=(), geolocation=(), payment=()"
+        customRequestHeaders:
+          X-Forwarded-Proto: https
+        customResponseHeaders:
+          X-Robots-Tag: "noindex, nofollow"
+
+  services:
+    customer-hub:
+      loadBalancer:
+        servers:
+          - url: "http://customer-hub:3000"
+        healthCheck:
+          path: /api/v1/health/ready
+          interval: 30s
+          timeout: 5s

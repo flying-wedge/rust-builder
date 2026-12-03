@@ -1,0 +1,648 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#5a57d6" />
+    <meta
+      name="description"
+      content="Customer Hub — a small customer directory backed by Rust and SQLite."
+    />
+    <title>Customer Hub</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%235a57d6'/%3E%3Cpath d='M21 26a11 11 0 0 1 22 0v12a11 11 0 0 1-22 0V26Z' fill='none' stroke='white' stroke-width='4'/%3E%3Ccircle cx='32' cy='27' r='5' fill='white'/%3E%3Cpath d='M23 51c1.8-5.2 5-7.5 9-7.5s7.2 2.3 9 7.5' fill='none' stroke='white' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E"
+    />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <a class="skip-link" href="#customers">Skip to customer directory</a>
+
+    <div class="app-shell">
+      <aside class="sidebar">
+        <a class="brand" href="/">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none">
+              <path d="M4 7.5 12 3l8 4.5v9L12 21l-8-4.5v-9Z" />
+              <path d="M8.5 11.2a3.5 3.5 0 0 1 7 0v2.6a3.5 3.5 0 0 1-7 0v-2.6Z" />
+              <circle cx="12" cy="11.8" r="1.25" fill="currentColor" stroke="none" />
+            </svg>
+          </span>
+          <span class="brand-copy">
+            <strong>Customer<span>Hub</span></strong>
+            <small>SQLite CRM</small>
+          </span>
+        </a>
+
+        <nav class="sidebar-nav" aria-label="Customer views">
+          <p class="nav-label">Workspace</p>
+          <a class="nav-item is-active" href="#customers" aria-current="page">
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M16 20v-1.8a4.2 4.2 0 0 0-4.2-4.2H6.2A4.2 4.2 0 0 0 2 18.2V20" />
+              <circle cx="9" cy="7" r="4" />
+              <path d="M22 20v-1.8a4.2 4.2 0 0 0-3.1-4.06M16.4 3.15a4.2 4.2 0 0 1 0 8.14" />
+            </svg>
+            <span>Customers</span>
+            <span class="nav-count" data-count="total">0</span>
+          </a>
+
+          <p class="nav-label nav-label-spaced">Status</p>
+          <button class="status-filter is-active" type="button" data-status="all" aria-pressed="true">
+            <span class="filter-dot filter-dot-all"></span>
+            <span>All customers</span>
+            <span class="nav-count" data-count="total">0</span>
+          </button>
+          <button class="status-filter" type="button" data-status="active" aria-pressed="false">
+            <span class="filter-dot filter-dot-active"></span>
+            <span>Active</span>
+            <span class="nav-count" data-count="active">0</span>
+          </button>
+          <button class="status-filter" type="button" data-status="lead" aria-pressed="false">
+            <span class="filter-dot filter-dot-lead"></span>
+            <span>Leads</span>
+            <span class="nav-count" data-count="leads">0</span>
+          </button>
+          <button class="status-filter" type="button" data-status="inactive" aria-pressed="false">
+            <span class="filter-dot filter-dot-inactive"></span>
+            <span>Inactive</span>
+            <span class="nav-count" data-count="inactive">0</span>
+          </button>
+
+          <p class="nav-label nav-label-spaced">Recovery</p>
+          <button class="status-filter trash-filter" type="button" id="trash-toggle" aria-pressed="false">
+            <span class="filter-dot filter-dot-trash"></span>
+            <span>Trash</span>
+            <span class="nav-count" data-count="trash">0</span>
+          </button>
+        </nav>
+
+        <div class="sidebar-footer">
+          <div class="storage-card">
+            <span class="storage-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none">
+                <ellipse cx="12" cy="5.5" rx="7.5" ry="3" />
+                <path d="M4.5 5.5v6c0 1.66 3.36 3 7.5 3s7.5-1.34 7.5-3v-6" />
+                <path d="M4.5 11.5v6c0 1.66 3.36 3 7.5 3s7.5-1.34 7.5-3v-6" />
+              </svg>
+            </span>
+            <span>
+              <strong>Local-first</strong>
+              <small>Stored in SQLite</small>
+            </span>
+          </div>
+          <div class="api-status" id="api-status" role="status">
+            <span class="api-dot" id="api-dot"></span>
+            <span id="api-status-text">Connecting to API…</span>
+          </div>
+        </div>
+      </aside>
+
+      <main class="main" id="customers">
+        <div class="offline-banner" id="offline-banner" role="alert" hidden>
+          <span class="offline-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none">
+              <path d="M2 2l20 20" />
+              <path d="M8.5 8.5A10 10 0 0 1 22 8" />
+              <path d="M5 12a10 10 0 0 1 4-2.4M2 16a10 10 0 0 1 3-2" />
+              <path d="M8.5 20h.01M12 18.5h.01M15.5 17h.01" />
+            </svg>
+          </span>
+          <span id="offline-message">You’re offline. Changes may not save.</span>
+          <button class="button button-ghost button-small" type="button" id="retry-button">
+            Retry
+          </button>
+        </div>
+
+        <header class="page-header">
+          <p class="eyebrow">Customer management</p>
+          <div class="header-row">
+            <div>
+              <h1>Customer directory</h1>
+              <p class="page-intro">
+                Keep contacts, context, and account status in one tidy place.
+              </p>
+            </div>
+            <div class="header-actions">
+              <details class="export-menu" id="export-menu">
+                <summary class="button">
+                  <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <path d="M12 3v12" />
+                    <path d="m7 10 5 5 5-5" />
+                    <path d="M5 21h14" />
+                  </svg>
+                  Export
+                </summary>
+                <div class="menu-list">
+                  <button type="button" class="menu-item" data-export="csv">
+                    Export as CSV
+                  </button>
+                  <button type="button" class="menu-item" data-export="json">
+                    Export as JSON
+                  </button>
+                </div>
+              </details>
+              <button class="button" type="button" id="import-button">
+                <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <path d="M12 21V9" />
+                  <path d="m7 14 5-5 5 5" />
+                  <path d="M5 3h14" />
+                </svg>
+                Import
+              </button>
+              <input
+                class="sr-only"
+                type="file"
+                id="import-file"
+                accept=".json,application/json,.csv,text/csv"
+                aria-label="Choose a JSON or CSV file to import"
+              />
+              <button class="button button-primary" type="button" id="add-customer">
+                <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <path d="M12 5v14M5 12h14" />
+                </svg>
+                New customer
+              </button>
+            </div>
+          </div>
+        </header>
+
+        <section class="stats-grid" aria-label="Customer overview">
+          <article class="stat-card" data-stat-card="total">
+            <div class="stat-top">
+              <span class="stat-icon stat-icon-brand" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none">
+                  <path d="M16 20v-1.8a4.2 4.2 0 0 0-4.2-4.2H6.2A4.2 4.2 0 0 0 2 18.2V20" />
+                  <circle cx="9" cy="7" r="4" />
+                  <path d="M22 20v-1.8a4.2 4.2 0 0 0-3.1-4.06M16.4 3.15a4.2 4.2 0 0 1 0 8.14" />
+                </svg>
+              </span>
+              <span class="stat-label">Total records</span>
+            </div>
+            <strong class="stat-value" data-stat="total">0</strong>
+            <span class="stat-note">Everyone in your directory</span>
+          </article>
+
+          <article class="stat-card" data-stat-card="active">
+            <div class="stat-top">
+              <span class="stat-icon stat-icon-green" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none">
+                  <path d="M22 11.1V12a10 10 0 1 1-5.9-9.14" />
+                  <path d="m9 11 3 3L22 4" />
+                </svg>
+              </span>
+              <span class="stat-label">Active</span>
+            </div>
+            <strong class="stat-value" data-stat="active">0</strong>
+            <span class="stat-note">Current customers</span>
+          </article>
+
+          <article class="stat-card" data-stat-card="leads">
+            <div class="stat-top">
+              <span class="stat-icon stat-icon-amber" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none">
+                  <path d="M12 2v4M12 18v4M4.9 4.9l2.8 2.8M16.3 16.3l2.8 2.8M2 12h4M18 12h4M4.9 19.1l2.8-2.8M16.3 7.7l2.8-2.8" />
+                </svg>
+              </span>
+              <span class="stat-label">Leads</span>
+            </div>
+            <strong class="stat-value" data-stat="leads">0</strong>
+            <span class="stat-note">Opportunities in progress</span>
+          </article>
+
+          <article class="stat-card" data-stat-card="inactive">
+            <div class="stat-top">
+              <span class="stat-icon stat-icon-gray" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none">
+                  <circle cx="12" cy="12" r="9" />
+                  <path d="M9 10h.01M15 10h.01M9 15h6" />
+                </svg>
+              </span>
+              <span class="stat-label">Inactive</span>
+            </div>
+            <strong class="stat-value" data-stat="inactive">0</strong>
+            <span class="stat-note">Archived relationships</span>
+          </article>
+        </section>
+
+        <section class="panel" id="customer-panel" aria-labelledby="directory-heading">
+          <div class="toolbar">
+          <div class="toolbar-search">
+            <h2 id="directory-heading" class="sr-only">Customers</h2>
+            <label class="search-field">
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <circle cx="11" cy="11" r="7" />
+                <path d="m20 20-3.2-3.2" />
+              </svg>
+              <input
+                type="search"
+                id="search-input"
+                placeholder="Search name, email, company…"
+                autocomplete="off"
+                aria-label="Search customers"
+              />
+            </label>
+            <label class="mobile-sort">
+              <span>Sort</span>
+              <select id="mobile-sort" aria-label="Sort customers">
+                <option value="-created_at">Newest first</option>
+                <option value="created_at">Oldest first</option>
+                <option value="last_name">Name A–Z</option>
+                <option value="-last_name">Name Z–A</option>
+                <option value="company">Company A–Z</option>
+                <option value="-company">Company Z–A</option>
+                <option value="status">Status A–Z</option>
+                <option value="-status">Status Z–A</option>
+                <option value="updated_at">Least recently updated</option>
+                <option value="-updated_at">Recently updated</option>
+              </select>
+            </label>
+          </div>
+            <p class="result-count" id="result-count" aria-live="polite">Loading customers…</p>
+          </div>
+
+          <section class="bulk-bar" id="bulk-bar" aria-label="Bulk actions" hidden>
+            <p class="bulk-summary">
+              <strong id="bulk-count">0</strong> selected
+            </p>
+            <div class="bulk-actions">
+              <div class="bulk-status-group" id="bulk-status-group">
+                <label class="sr-only" for="bulk-status">New status for selected customers</label>
+                <select id="bulk-status">
+                  <option value="lead">Lead</option>
+                  <option value="active">Active</option>
+                  <option value="inactive">Inactive</option>
+                </select>
+                <button class="button button-ghost button-small" type="button" id="bulk-status-apply">
+                  Apply status
+                </button>
+              </div>
+              <button class="button button-ghost button-small" type="button" id="bulk-delete">
+                Move to trash
+              </button>
+              <button class="button button-primary button-small" type="button" id="bulk-restore" hidden>
+                Restore
+              </button>
+              <button class="button button-ghost button-small" type="button" id="bulk-clear">
+                Clear selection
+              </button>
+            </div>
+          </section>
+
+          <div class="table-wrap" id="table-wrap">
+            <table class="customer-table">
+              <thead>
+                <tr>
+                  <th scope="col" class="select-head">
+                    <input
+                      type="checkbox"
+                      class="checkbox"
+                      id="select-all"
+                      aria-label="Select all customers on this page"
+                    />
+                  </th>
+                  <th scope="col" data-sort="last_name">
+                    <button class="sort-button" type="button" data-sort-button="last_name" data-label="Customer">
+                      Customer
+                      <span class="sort-indicator" aria-hidden="true"></span>
+                    </button>
+                  </th>
+                  <th scope="col">Contact</th>
+                  <th scope="col" data-sort="company">
+                    <button class="sort-button" type="button" data-sort-button="company" data-label="Company">
+                      Company
+                      <span class="sort-indicator" aria-hidden="true"></span>
+                    </button>
+                  </th>
+                  <th scope="col" data-sort="status">
+                    <button class="sort-button" type="button" data-sort-button="status" data-label="Status">
+                      Status
+                      <span class="sort-indicator" aria-hidden="true"></span>
+                    </button>
+                  </th>
+                  <th scope="col" data-sort="created_at">
+                    <button class="sort-button" type="button" data-sort-button="created_at" data-label="Added">
+                      Added
+                      <span class="sort-indicator" aria-hidden="true"></span>
+                    </button>
+                  </th>
+                  <th scope="col" data-sort="updated_at">
+                    <button class="sort-button" type="button" data-sort-button="updated_at" data-label="Updated">
+                      Updated
+                      <span class="sort-indicator" aria-hidden="true"></span>
+                    </button>
+                  </th>
+                  <th scope="col"><span class="sr-only">Actions</span></th>
+                </tr>
+              </thead>
+              <tbody id="customer-rows">
+                <tr class="skeleton-row">
+                  <td class="select-cell"><span class="skeleton skeleton-check"></span></td>
+                  <td><div class="skeleton-person"><span class="skeleton skeleton-avatar"></span><span class="skeleton-stack"><span class="skeleton skeleton-short"></span><span class="skeleton skeleton-tiny"></span></span></div></td>
+                  <td><span class="skeleton skeleton-medium"></span></td>
+                  <td><span class="skeleton skeleton-short"></span></td>
+                  <td><span class="skeleton skeleton-pill"></span></td>
+                  <td><span class="skeleton skeleton-short"></span></td>
+                  <td><span class="skeleton skeleton-short"></span></td>
+                  <td></td>
+                </tr>
+                <tr class="skeleton-row">
+                  <td class="select-cell"><span class="skeleton skeleton-check"></span></td>
+                  <td><div class="skeleton-person"><span class="skeleton skeleton-avatar"></span><span class="skeleton-stack"><span class="skeleton skeleton-short"></span><span class="skeleton skeleton-tiny"></span></span></div></td>
+                  <td><span class="skeleton skeleton-medium"></span></td>
+                  <td><span class="skeleton skeleton-short"></span></td>
+                  <td><span class="skeleton skeleton-pill"></span></td>
+                  <td><span class="skeleton skeleton-short"></span></td>
+                  <td><span class="skeleton skeleton-short"></span></td>
+                  <td></td>
+                </tr>
+                <tr class="skeleton-row">
+                  <td class="select-cell"><span class="skeleton skeleton-check"></span></td>
+                  <td><div class="skeleton-person"><span class="skeleton skeleton-avatar"></span><span class="skeleton-stack"><span class="skeleton skeleton-short"></span><span class="skeleton skeleton-tiny"></span></span></div></td>
+                  <td><span class="skeleton skeleton-medium"></span></td>
+                  <td><span class="skeleton skeleton-short"></span></td>
+                  <td><span class="skeleton skeleton-pill"></span></td>
+                  <td><span class="skeleton skeleton-short"></span></td>
+                  <td><span class="skeleton skeleton-short"></span></td>
+                  <td></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="empty-state" id="empty-state" hidden>
+            <span class="empty-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none">
+                <path d="M16 20v-1.8a4.2 4.2 0 0 0-4.2-4.2H6.2A4.2 4.2 0 0 0 2 18.2V20" />
+                <circle cx="9" cy="7" r="4" />
+                <path d="M19 8v6M22 11h-6" />
+              </svg>
+            </span>
+            <h3 id="empty-title">No customers yet</h3>
+            <p id="empty-copy">Add your first customer to start building your directory.</p>
+            <button class="button button-primary" type="button" id="empty-action">Add customer</button>
+          </div>
+
+          <div class="panel-footer" id="panel-footer" hidden>
+            <button class="button button-ghost" type="button" id="load-more">Load more</button>
+          </div>
+        </section>
+
+        <footer class="page-footer">
+          <span>Customer Hub</span>
+          <span class="footer-separator" aria-hidden="true">•</span>
+          <span>Rust + Axum + SQLite</span>
+          <button class="theme-toggle" type="button" id="theme-toggle" data-theme-toggle aria-pressed="false">
+            <span class="theme-toggle-icon" aria-hidden="true"></span>
+            <span class="theme-toggle-label">Dark mode</span>
+          </button>
+          <a href="/swagger.html" target="_blank" rel="noreferrer">API docs</a>
+          <a href="/api/v1/health" target="_blank" rel="noreferrer">API health</a>
+          <button class="footer-button" type="button" id="token-button">API token</button>
+        </footer>
+      </main>
+    </div>
+
+    <dialog class="dialog customer-dialog" id="customer-dialog" aria-labelledby="dialog-title">
+      <form id="customer-form" novalidate>
+        <div class="dialog-header">
+          <div>
+            <p class="dialog-kicker" id="dialog-kicker">New record</p>
+            <h2 id="dialog-title">Add customer</h2>
+          </div>
+          <button class="icon-button" type="button" data-close-dialog aria-label="Close dialog">
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="m6 6 12 12M18 6 6 18" />
+            </svg>
+          </button>
+        </div>
+
+        <div class="dialog-body">
+          <input type="hidden" id="customer-id" />
+          <div class="form-grid">
+            <div class="field">
+              <label class="field-label" for="first-name">First name</label>
+              <input
+                type="text"
+                name="firstName"
+                id="first-name"
+                autocomplete="given-name"
+                maxlength="100"
+                required
+                aria-describedby="first-name-error"
+              />
+              <p class="field-error" id="first-name-error" hidden></p>
+            </div>
+            <div class="field">
+              <label class="field-label" for="last-name">Last name</label>
+              <input
+                type="text"
+                name="lastName"
+                id="last-name"
+                autocomplete="family-name"
+                maxlength="100"
+                required
+                aria-describedby="last-name-error"
+              />
+              <p class="field-error" id="last-name-error" hidden></p>
+            </div>
+            <div class="field field-full">
+              <label class="field-label" for="email">Email address</label>
+              <input
+                type="email"
+                name="email"
+                id="email"
+                autocomplete="email"
+                maxlength="254"
+                placeholder="name@company.com"
+                required
+                aria-describedby="email-error"
+              />
+              <p class="field-error" id="email-error" hidden></p>
+            </div>
+            <div class="field">
+              <label class="field-label" for="phone">Phone</label>
+              <input
+                type="tel"
+                name="phone"
+                id="phone"
+                autocomplete="tel"
+                maxlength="40"
+                placeholder="+1 (555) 000-0000"
+                aria-describedby="phone-error"
+              />
+              <p class="field-error" id="phone-error" hidden></p>
+            </div>
+            <div class="field">
+              <label class="field-label" for="company">Company</label>
+              <input
+                type="text"
+                name="company"
+                id="company"
+                autocomplete="organization"
+                maxlength="160"
+                placeholder="Company name"
+                aria-describedby="company-error"
+              />
+              <p class="field-error" id="company-error" hidden></p>
+            </div>
+            <div class="field">
+              <label class="field-label" for="status">Status</label>
+              <select name="status" id="status" aria-describedby="status-error">
+                <option value="lead">Lead</option>
+                <option value="active">Active</option>
+                <option value="inactive">Inactive</option>
+              </select>
+              <p class="field-error" id="status-error" hidden></p>
+            </div>
+            <div class="field field-full">
+              <label class="field-label" for="notes">Notes <small>Optional</small></label>
+              <textarea
+                name="notes"
+                id="notes"
+                rows="3"
+                maxlength="4000"
+                placeholder="Add context, preferences, or next steps…"
+                aria-describedby="notes-error"
+              ></textarea>
+              <p class="field-error" id="notes-error" hidden></p>
+            </div>
+          </div>
+          <p class="form-error" id="form-error" role="alert" hidden></p>
+
+          <div class="discard-warning" id="discard-warning" role="alert" hidden>
+            <p>Discard unsaved changes?</p>
+            <div class="discard-actions">
+              <button class="button button-ghost button-small" type="button" id="keep-editing">
+                Keep editing
+              </button>
+              <button class="button button-danger button-small" type="button" id="discard-changes">
+                Discard changes
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="dialog-footer">
+          <button class="button button-ghost" type="button" data-close-dialog>Cancel</button>
+          <button class="button button-primary" type="submit" id="save-button">
+            <span class="button-label">Save customer</span>
+            <span class="button-spinner" aria-hidden="true"></span>
+          </button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog class="dialog delete-dialog" id="delete-dialog" aria-labelledby="delete-title">
+      <div class="delete-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none">
+          <path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v5M14 11v5" />
+        </svg>
+      </div>
+      <h2 id="delete-title">Move customer to trash?</h2>
+      <p>
+        <strong id="delete-name"></strong> will be moved to the trash. You can restore it
+        from the Trash view whenever you need it.
+      </p>
+      <div class="dialog-footer delete-actions">
+        <button class="button button-ghost" type="button" data-close-delete>Cancel</button>
+        <button class="button button-danger" type="button" id="confirm-delete">
+          <span class="button-label">Move to trash</span>
+          <span class="button-spinner" aria-hidden="true"></span>
+        </button>
+      </div>
+    </dialog>
+
+    <dialog class="dialog detail-drawer" id="detail-drawer" aria-labelledby="detail-heading">
+      <div class="drawer-header">
+        <div>
+          <p class="dialog-kicker" id="detail-kicker">Customer</p>
+          <h2 class="sr-only" id="detail-heading">Customer details</h2>
+          <p class="drawer-caption">Record details and history</p>
+        </div>
+        <button class="icon-button" type="button" data-close-detail aria-label="Close customer details">
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="m6 6 12 12M18 6 6 18" />
+          </svg>
+        </button>
+      </div>
+      <div class="drawer-body" id="detail-body"></div>
+      <div class="drawer-footer">
+        <button class="button button-ghost button-small" type="button" id="detail-copy">
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M9 9h10v10a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2V9Z" />
+            <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+          </svg>
+          Copy email
+        </button>
+        <button class="button button-ghost button-small" type="button" id="detail-edit">
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M12 20h9" />
+            <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
+          </svg>
+          Edit
+        </button>
+        <button class="button button-danger button-small" type="button" id="detail-delete">
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v5M14 11v5" />
+          </svg>
+          Move to trash
+        </button>
+        <button class="button button-primary button-small" type="button" id="detail-restore" hidden>
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M3 12a9 9 0 1 0 3-6.7" />
+            <path d="M3 4v5h5" />
+          </svg>
+          Restore
+        </button>
+      </div>
+    </dialog>
+
+    <div class="sr-only" id="live-region" role="status" aria-live="polite"></div>
+    <dialog class="dialog token-dialog" id="token-dialog" aria-labelledby="token-title">
+      <form id="token-form">
+        <div class="dialog-header">
+          <div>
+            <p class="dialog-kicker">Authentication</p>
+            <h2 id="token-title">API token</h2>
+          </div>
+          <button class="icon-button" type="button" data-close-token aria-label="Close dialog">
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="m6 6 12 12M18 6 6 18" />
+            </svg>
+          </button>
+        </div>
+        <div class="dialog-body">
+          <p>
+            If the server sets <code>AUTH_TOKEN</code> or <code>AUTH_TOKENS</code>, paste one
+            token here. It is stored in this browser only and sent as a Bearer token.
+          </p>
+          <label class="field field-full">
+            <span>Bearer token</span>
+            <input
+              type="password"
+              id="api-token"
+              autocomplete="current-password"
+              spellcheck="false"
+              aria-describedby="token-error"
+              placeholder="Paste the server AUTH_TOKEN"
+            />
+          </label>
+          <label class="token-persist">
+            <input type="checkbox" class="checkbox" id="token-persist" checked />
+            <span>Remember this token on this device</span>
+          </label>
+          <p class="form-error" id="token-error" role="alert" hidden></p>
+        </div>
+        <div class="dialog-footer">
+          <button class="button button-ghost" type="button" id="token-clear">Clear token</button>
+          <button class="button button-ghost" type="button" data-close-token>Cancel</button>
+          <button class="button button-primary" type="submit" id="token-save">Save token</button>
+        </div>
+      </form>
+    </dialog>
+
+    <div class="toast-region" id="toast-region" aria-live="polite" aria-atomic="false"></div>
+
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>

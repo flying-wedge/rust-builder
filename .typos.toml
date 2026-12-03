@@ -1,0 +1,12 @@
+# Keep local spelling checks identical to CI and away from vendored/build output.
+[files]
+extend-exclude = [
+  "Cargo.lock",
+  "coverage",
+  "data",
+  "node_modules",
+  "package-lock.json",
+  "static/swagger",
+  "target",
+  "test-results",
+]

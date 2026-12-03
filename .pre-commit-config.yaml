@@ -1,0 +1,42 @@
+# Local verification hooks. Install with:
+#   pre-commit install
+# Every hook runs only when a relevant file changes.
+repos:
+  - repo: local
+    hooks:
+      - id: cargo-fmt-check
+        name: cargo fmt --check
+        entry: cargo fmt --all -- --check
+        language: system
+        pass_filenames: false
+        files: '\.rs$'
+      - id: cargo-clippy
+        name: cargo clippy
+        entry: cargo clippy --locked --all-targets --all-features -- -D warnings
+        language: system
+        pass_filenames: false
+        files: '\.(rs|toml)$|^Cargo\.lock$'
+      - id: npm-lint
+        name: npm run lint
+        entry: npm run lint
+        language: system
+        pass_filenames: false
+        files: '^(static|tests/js)/.*\.(js|html)$|^(eslint\.config\.mjs|vitest\.config\.mjs)$'
+      - id: npm-typecheck
+        name: npm run typecheck
+        entry: npm run typecheck
+        language: system
+        pass_filenames: false
+        files: '^static/.*\.js$'
+      - id: npm-lint-docs
+        name: npm run lint:docs
+        entry: npm run lint:docs
+        language: system
+        pass_filenames: false
+        files: '\.md$'
+      - id: npm-test-unit
+        name: npm run test:unit
+        entry: npm run test:unit
+        language: system
+        pass_filenames: false
+        files: '^(static|tests/js)/.*\.(js|mjs)$|^vitest\.config\.mjs$'

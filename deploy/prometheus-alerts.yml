@@ -1,0 +1,173 @@
+groups:
+  - name: customer-hub
+    rules:
+      # Blackbox exporter probing /api/v1/health/ready over the internal address
+      # or through the proxy. Adjust the job name to your scrape config.
+      - alert: CustomerHubReadinessFailing
+        expr: probe_success{job="customer-hub-readiness"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: Customer Hub readiness probe is failing
+          description: >-
+            The readiness endpoint has failed for more than 2 minutes. Check the
+            service, database file, and disk space before restarting.
+
+      - alert: CustomerHubTargetDown
+        expr: up{job=~"customer-hub.*"} == 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: Customer Hub scrape target is down
+          description: Prometheus cannot scrape {{ $labels.instance }}.
+
+      # Application metrics from /api/v1/metrics. Route-class labels keep these
+      # series bounded; probes are excluded from the application error counter.
+      - alert: CustomerHubAppP95LatencyHigh
+        expr: |
+          histogram_quantile(
+            0.95,
+            sum by (le) (
+              rate(customer_hub_request_duration_ms_bucket{route_class=~"read|write"}[5m])
+            )
+          ) > 1
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: Customer Hub application p95 latency is above 1s
+          description: >-
+            Read/write p95 latency is high. Check SQLite lock contention, disk
+            saturation, and long import/bulk transactions.
+
+      - alert: CustomerHubSchemaMismatch
+        expr: customer_hub_schema_version != customer_hub_expected_schema_version
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: Customer Hub schema version does not match the binary
+          description: >-
+            The applied migration version differs from the version compiled into
+            the running binary. Readiness should also be failing; deploy the
+            matching binary or restore a compatible backup.
+
+      - alert: CustomerHubAuthFailures
+        expr: increase(customer_hub_auth_failures_total[5m]) > 10
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: Customer Hub is rejecting bearer tokens
+          description: >-
+            More than 10 rejected bearer-token attempts in five minutes. Check
+            client configuration and whether the service is under credential
+            guessing.
+
+      # Traefik Prometheus metrics. Enable the metrics entrypoint as shown in
+      # compose.yaml and docs/monitoring.md.
+      - alert: CustomerHubHigh5xxRate
+        expr: |
+          (
+            sum(rate(traefik_service_requests_total{service=~".*customer-hub.*",code=~"5.."}[5m]))
+            /
+            clamp_min(sum(rate(traefik_service_requests_total{service=~".*customer-hub.*"}[5m])), 0.001)
+          ) > 0.02
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: Customer Hub 5xx rate is above 2%
+          description: >-
+            More than 2% of proxied requests returned 5xx for 10 minutes. Check
+            logs, database readiness, and disk space.
+
+      - alert: CustomerHubP95LatencyHigh
+        expr: |
+          histogram_quantile(
+            0.95,
+            sum by (le) (
+              rate(traefik_service_request_duration_seconds_bucket{service=~".*customer-hub.*"}[5m])
+            )
+          ) > 1
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: Customer Hub p95 latency is above 1s
+          description: >-
+            The proxy-side p95 request duration exceeded 1 second for 10
+            minutes. Check SQLite lock contention and host load.
+
+      # Written by scripts/prometheus-textfile.sh via node_exporter's textfile
+      # collector. The 5 GiB threshold is a placeholder; set it to your
+      # capacity plan.
+      - alert: CustomerHubDatabaseLarge
+        expr: customer_hub_db_size_bytes > 5368709120
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: Customer Hub database is larger than 5 GiB
+          description: >-
+            Review growth, retention, and backup duration before the next
+            maintenance window. SQLite remains single-writer.
+
+      - alert: CustomerHubBackupStale
+        expr: time() - customer_hub_backup_last_success_timestamp_seconds > 129600
+        for: 30m
+        labels:
+          severity: critical
+        annotations:
+          summary: Customer Hub backup is older than 36 hours
+          description: >-
+            The daily backup timer did not complete. Check
+            `systemctl status customer-hub-backup.timer` and the journal.
+
+      - alert: CustomerHubBackupMissing
+        expr: absent(customer_hub_backup_last_success_timestamp_seconds)
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: No Customer Hub backup metric is being exported
+          description: >-
+            The textfile collector has never reported a successful backup, or
+            the metrics job is misconfigured.
+
+      - alert: CustomerHubDiskFreeLow
+        expr: |
+          node_filesystem_avail_bytes{mountpoint="/"}
+          /
+          node_filesystem_size_bytes{mountpoint="/"} < 0.15
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: Customer Hub host disk is below 15% free
+          description: >-
+            Free space is low. Backups, WAL growth, and SQLite writes can fail
+            when the volume fills. Remove old backups or expand the volume.
+
+      - alert: CustomerHubDiskFreeCritical
+        expr: |
+          node_filesystem_avail_bytes{mountpoint="/"}
+          /
+          node_filesystem_size_bytes{mountpoint="/"} < 0.05
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: Customer Hub host disk is below 5% free
+          description: Stop writes and free space immediately; the database may be at risk.
+
+      - alert: CustomerHubTlsExpiringSoon
+        expr: probe_ssl_earliest_cert_expiry{job="customer-hub-readiness"} - time() < 1209600
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: Customer Hub TLS certificate expires within 14 days
+          description: Check ACME renewal and the Traefik logs.

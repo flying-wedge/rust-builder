@@ -1,0 +1,20 @@
+# OpenAPI lint rules for the generated contract snapshot.
+# Run with: npx spectral lint tests/snapshots/openapi.json --ruleset spectral.yaml
+extends: ["spectral:oas"]
+
+rules:
+  # The snapshot is generated from utoipa annotations and served by the app, so
+  # these documentation-only rules are not part of the contract's correctness.
+  info-contact: off
+  info-license: off
+  license-url: off
+  tag-description: off
+  operation-description: off
+  operation-operationId: off
+  operation-operationId-unique: off
+  operation-operationId-valid-in-url: off
+  operation-tags: off
+  oas3-api-servers: off
+  contact-properties: off
+  # Keep structural validation (schemas, parameters, responses, refs) as errors.
+  oas3-schema: error

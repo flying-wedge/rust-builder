@@ -1,0 +1,288 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: 1
+
+jobs:
+  check:
+    name: Format, lint, and test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Install the pinned Rust toolchain
+        uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          toolchain: 1.99.1
+          components: rustfmt, clippy
+      - name: Cache Rust build artifacts
+        uses: Swatinem/rust-cache@2201cc584a476d1b508be977bbe4b7d1c7a52e9c # v2.9.3
+      - name: Install cargo-machete
+        uses: taiki-e/install-action@1919c4a95903d2c33e4a221102edca87309fc14b # v2.89.0
+        with:
+          tool: cargo-machete
+      - name: Check formatting
+        run: cargo fmt --all --check
+      - name: Lint
+        run: cargo clippy --locked --all-targets --all-features -- -D warnings
+      - name: Check for unused dependencies
+        run: cargo machete
+      - name: Check documentation
+        run: cargo doc --locked --no-deps --document-private-items
+        env:
+          RUSTDOCFLAGS: -D warnings
+      - name: Run unit, integration, contract, database, smoke, and startup tests
+        run: cargo test --locked --all-targets
+      - name: Run doc tests
+        run: cargo test --locked --doc
+      - name: Run tests against the release profile
+        run: cargo test --locked --release --all-targets
+      - name: Smoke-test the backup script
+        run: |
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          sqlite3 "$tmp/source.db" 'CREATE TABLE t(x); INSERT INTO t VALUES (1);'
+          DATABASE_PATH="$tmp/source.db" ./scripts/backup.sh
+          sqlite3 "$tmp"/backups/*.db 'PRAGMA integrity_check;' | grep -qx ok
+          test "$(stat -c '%a' "$tmp"/backups/*.db)" = "600"
+      - name: Smoke-test the restore drill
+        run: |
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          sqlite3 "$tmp/source.db" \
+            'CREATE TABLE customers(id INTEGER PRIMARY KEY); INSERT INTO customers VALUES (1);'
+          DATABASE_PATH="$tmp/source.db" ./scripts/restore-drill.sh
+      - name: Verify migrations apply and are idempotent
+        run: |
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          DATABASE_URL="sqlite://$tmp/migrate.db" ./target/debug/customer-hub migrate --dry-run
+          DATABASE_URL="sqlite://$tmp/migrate.db" ./target/debug/customer-hub migrate
+          DATABASE_URL="sqlite://$tmp/migrate.db" ./target/debug/customer-hub migrate --dry-run \
+            | grep -q "up to date"
+
+  coverage:
+    name: Coverage
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Install the pinned Rust toolchain
+        uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          toolchain: 1.99.1
+          components: llvm-tools-preview
+      - name: Cache Rust build artifacts
+        uses: Swatinem/rust-cache@2201cc584a476d1b508be977bbe4b7d1c7a52e9c # v2.9.3
+      - name: Install cargo-llvm-cov
+        uses: taiki-e/install-action@1919c4a95903d2c33e4a221102edca87309fc14b # v2.89.0
+        with:
+          tool: cargo-llvm-cov
+      - name: Measure coverage
+        run: cargo llvm-cov --locked --all-targets --fail-under-lines 80 --fail-under-regions 80 --fail-under-functions 80 --lcov --output-path lcov.info
+      - name: Upload coverage report
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: coverage
+          path: lcov.info
+          if-no-files-found: error
+
+  e2e:
+    name: Browser E2E and accessibility
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Install the pinned Rust toolchain
+        uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          toolchain: 1.99.1
+      - name: Cache Rust build artifacts
+        uses: Swatinem/rust-cache@2201cc584a476d1b508be977bbe4b7d1c7a52e9c # v2.9.3
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+      - name: Cache Playwright browsers
+        uses: actions/cache@1bd1e32a3bdc45362d1e726936510720a7c30a57 # v4.2.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+      - name: Install browser test dependencies
+        run: npm ci --ignore-scripts
+      - name: Lint JavaScript, HTML, and documentation links
+        run: npm run lint
+      - name: Type-check JavaScript
+        run: npm run typecheck
+      - name: Audit npm dependencies
+        run: npm audit --audit-level=high
+      - name: Lint the OpenAPI contract
+        run: npm run lint:openapi
+      - name: Check Postman coverage of the OpenAPI contract
+        run: npm run check:postman-openapi
+      - name: Verify generated API types are current
+        run: |
+          npm run generate:api
+          git diff --exit-code -- static/js/api-types.d.ts
+      - name: Run JavaScript unit tests
+        run: npm run test:unit
+      - name: Run JavaScript unit tests with coverage
+        run: npm run test:unit:coverage:enforce
+      - name: Install browsers
+        run: npx playwright install --with-deps chromium webkit firefox
+      - name: Build the server
+        run: cargo build --locked
+      - name: Run the Postman collection against a temporary server
+        run: |
+          tmp="$(mktemp -d)"
+          port=3201
+          trap 'kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true; rm -rf "$tmp"' EXIT
+          STATIC_DIR=static HOST=127.0.0.1 PORT="$port" \
+            DATABASE_URL="sqlite://$tmp/postman.db" \
+            ./target/debug/customer-hub >"$tmp/server.log" 2>&1 &
+          pid=$!
+          for _ in $(seq 1 60); do
+            if curl -fsS "http://127.0.0.1:$port/api/v1/health" >/dev/null; then
+              break
+            fi
+            sleep 0.5
+          done
+          mkdir -p test-results
+          npx --yes newman@6.2.3 run \
+            postman/CustomerHub.postman_collection.json \
+            -e postman/CustomerHub.postman_environment.json \
+            --env-var "baseUrl=http://127.0.0.1:$port/api/v1" \
+            --env-var "rootUrl=http://127.0.0.1:$port" \
+            --reporters cli,junit \
+            --reporter-junit-export test-results/newman.xml
+      - name: Run browser tests
+        run: npx playwright test
+        env:
+          PLAYWRIGHT_FIREFOX: "1"
+      - name: Upload browser test artifacts
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: playwright-results
+          path: test-results
+          if-no-files-found: ignore
+
+  container:
+    name: Container build and smoke
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Build the production image
+        run: docker build -t customer-hub:ci .
+      - name: Scan the image for vulnerabilities
+        # Advisory while the Debian base image's CVE backlog is triaged; switch to blocking
+        # once the ignore file and rebuild cadence are established.
+        continue-on-error: true
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
+            aquasec/trivy:0.57.1 image --severity HIGH,CRITICAL --exit-code 1 customer-hub:ci
+      - name: Start the container
+        run: docker run --rm -d --name customer-hub-ci -p 3200:3000 customer-hub:ci
+      - name: Wait for readiness
+        run: |
+          for _ in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:3200/api/v1/health/ready; then
+              exit 0
+            fi
+            sleep 1
+          done
+          docker logs customer-hub-ci
+          exit 1
+      - name: Stop the container
+        if: always()
+        run: docker stop customer-hub-ci || true
+
+  security:
+    name: Security and static analysis
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Install cargo-deny and ShellCheck
+        uses: taiki-e/install-action@1919c4a95903d2c33e4a221102edca87309fc14b # v2.89.0
+        with:
+          tool: cargo-deny,shellcheck,typos@1.51.1
+      - name: Check advisories, licenses, bans, and sources
+        run: cargo deny check
+      - name: Lint shell scripts
+        run: shellcheck scripts/*.sh
+      - name: Check spelling
+        # Exclusions live in .typos.toml so local and CI runs match.
+        run: typos
+      - name: Validate Compose configuration
+        run: docker compose config --quiet
+      - name: Validate the systemd unit
+        run: |
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          mkdir -p "$tmp/state"
+          install -m 0755 /bin/true "$tmp/customer-hub"
+          : > "$tmp/customer-hub.env"
+          sed \
+            -e "s#/opt/customer-hub/customer-hub#$tmp/customer-hub#" \
+            -e "s#/etc/customer-hub/customer-hub.env#$tmp/customer-hub.env#" \
+            -e "s#/opt/customer-hub#$tmp#" \
+            -e "s#/var/lib/customer-hub#$tmp/state#" \
+            -e "s#^User=.*#User=$(id -un)#" \
+            -e "s#^Group=.*#Group=$(id -gn)#" \
+            deploy/customer-hub.service > "$tmp/customer-hub.service"
+          systemd-analyze verify "$tmp/customer-hub.service"
+      - name: Scan for committed secrets
+        # Advisory while the default gitleaks ruleset is tuned for this repo.
+        continue-on-error: true
+        run: |
+          docker run --rm -v "$PWD:/repo" -w /repo \
+            ghcr.io/gitleaks/gitleaks:v8.28.0 \
+            detect --source /repo --no-git --redact --verbose
+      - name: Lint GitHub Actions workflows
+        run: docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.12
+      - name: Lint the Dockerfile
+        run: docker run --rm -i hadolint/hadolint:v2.12.0 hadolint - < Dockerfile
+
+  dependency-review:
+    name: Dependency review
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Some repository visibility/GHAS combinations cannot use this action.
+    # Surface the result as advisory rather than blocking unrelated pull requests.
+    continue-on-error: true
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Review dependency changes
+        uses: actions/dependency-review-action@da24556b548a50705dd671f47852072ea4c105d9 # v4.7.1
+        with:
+          fail-on-severity: high
+          comment-summary-in-pr: on-failure

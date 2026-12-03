@@ -1,0 +1,3108 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Customer Hub API",
+    "description": "A small customer directory with JSON endpoints versioned under /api/v1. Set AUTH_TOKEN to require `Authorization: Bearer <token>`; health, version, docs, and metrics stay public.",
+    "license": {
+      "name": "MIT",
+      "identifier": "MIT"
+    },
+    "version": "v1"
+  },
+  "servers": [
+    {
+      "url": "/api/v1",
+      "description": "Current API version"
+    }
+  ],
+  "paths": {
+    "/customers": {
+      "get": {
+        "tags": [
+          "customers"
+        ],
+        "summary": "List customers",
+        "description": "`has_more` is derived from the actual page rather than the cursor alone, so offset and cursor\npagination behave the same for clients. Status counts always describe the search/trash scope\nand ignore the status constraint, so the facet numbers stay useful while a status is selected.",
+        "operationId": "list_customers",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Case-insensitive substring search across name, email, company, and phone.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "description": "Filter by status: `all`, `lead`, `active`, or `inactive`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Maximum number of records to return (1-200).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "description": "Number of records to skip. Ignored when `cursor` is supplied.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "Opaque cursor from the previous response's `nextCursor`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "Sort field, optionally prefixed with `-` for descending.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "deleted",
+            "in": "query",
+            "description": "`true` returns only trashed records.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Customers matching the optional filters",
+            "headers": {
+              "Link": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "RFC 8288 `rel=\"next\"` link preserving filters and sort."
+              },
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Correlation ID for logs and audit events."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid bearer token",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Correlation ID for logs and audit events."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid filter or pagination value",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Correlation ID for logs and audit events."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Database failure",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Correlation ID for logs and audit events."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "customers"
+        ],
+        "summary": "Create a customer",
+        "description": "`Idempotency-Key` makes a retried create return the original status/body instead of a second\nrow. The key is bound to a SHA-256 of the payload: reusing it with a different body returns\n`409 idempotency_conflict`. The row, audit event, and cached response are committed together.",
+        "operationId": "create_customer",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Optional key that makes retries return the original 201 response",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CustomerInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Customer created; Location points at the new record",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Strong version tag for the created customer."
+              },
+              "Idempotency-Replayed": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "`true` when a cached create response was replayed."
+              },
+              "Location": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "URL of the created customer."
+              },
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Correlation ID for logs and audit events."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Customer"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed JSON or invalid Idempotency-Key",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Correlation ID for logs and audit events."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid bearer token",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Correlation ID for logs and audit events."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Email or idempotency-key conflict",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Correlation ID for logs and audit events."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request body too large",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Correlation ID for logs and audit events."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Content-Type must be application/json",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Correlation ID for logs and audit events."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation failed; details contain per-field messages",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Correlation ID for logs and audit events."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Database failure",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Correlation ID for logs and audit events."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/customers/bulk": {
+      "post": {
+        "tags": [
+          "customers"
+        ],
+        "summary": "Apply a bulk action",
+        "description": "The endpoint is partial-success: missing ids and per-row failures are reported in the result\ninstead of failing the whole batch. All rows, audit events, and version bumps commit in one\ntransaction, and the request emits a single summary log line.",
+        "operationId": "bulk_customers",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Per-record result",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Correlation ID for logs and audit events."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid bearer token",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Correlation ID for logs and audit events."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid bulk request",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Correlation ID for logs and audit events."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Database failure",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Correlation ID for logs and audit events."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/customers/duplicates": {
+      "get": {
+        "tags": [
+          "customers"
+        ],
+        "summary": "Find likely duplicate customers by phone or name",
+        "description": "Only active customers participate. The endpoint reports groups (capped at 200 groups and 50\nmembers each); merging is deliberately left to an explicit product decision.",
+        "operationId": "duplicate_customers",
+        "responses": {
+          "200": {
+            "description": "Groups of active customers sharing a normalized value; X-Result-Truncated reports caps",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Correlation ID for logs and audit events."
+              },
+              "X-Result-Truncated": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "`true` when group/member caps were reached."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DuplicateGroup"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid bearer token",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Correlation ID for logs and audit events."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Database failure",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Correlation ID for logs and audit events."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/customers/export": {
+      "get": {
+        "tags": [
+          "customers"
+        ],
+        "summary": "Export customers as CSV or JSON",
+        "description": "Both formats set `Content-Disposition: attachment` so browsers download rather than render.\nCSV values are formula-injection-safe; JSON is the full customer array and can be re-imported.\n`X-Total-Count` reports the matching rows and `X-Export-Truncated` is `true` when the export\nhit the server cap.",
+        "operationId": "export_customers",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Case-insensitive substring search across name, email, company, and phone.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "description": "Filter by status: `all`, `lead`, `active`, or `inactive`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "deleted",
+            "in": "query",
+            "description": "`true` exports only trashed records.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "description": "`csv` or `json`; defaults to `csv`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A CSV or JSON attachment; X-Total-Count and X-Export-Truncated describe completeness",
+            "headers": {
+              "X-Export-Truncated": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "`true` when the server export cap was reached."
+              },
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Correlation ID for logs and audit events."
+              },
+              "X-Total-Count": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Number of rows matching the export filters."
+              }
+            },
+            "content": {
+              "text/csv": {},
+              "application/json": {}
+            }
+          },
+          "401": {
+            "description": "Missing or invalid bearer token",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Correlation ID for logs and audit events."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid export parameters",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Correlation ID for logs and audit events."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Database failure",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Correlation ID for logs and audit events."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/customers/import": {
+      "post": {
+        "tags": [
+          "customers"
+        ],
+        "summary": "Import customers from JSON or CSV",
+        "description": "Import is partial-success by design: a bad row is reported with its index and does not roll\nback the others. The whole request commits in one transaction, so a crash cannot leave a\nhalf-written batch without its audit events. `?dryRun=true` validates without writing.\nRe-importing the same file surfaces email conflicts instead of silently merging.",
+        "operationId": "import_customers",
+        "parameters": [
+          {
+            "name": "dryRun",
+            "in": "query",
+            "description": "Validate rows without writing them",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ImportRow"
+                }
+              }
+            },
+            "text/csv": {}
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Per-row import result",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Correlation ID for logs and audit events."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid bearer token",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Correlation ID for logs and audit events."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request body too large",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Correlation ID for logs and audit events."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Content-Type must be application/json or text/csv",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Correlation ID for logs and audit events."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid import payload",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Correlation ID for logs and audit events."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Database failure",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Correlation ID for logs and audit events."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/customers/stats": {
+      "get": {
+        "tags": [
+          "customers"
+        ],
+        "summary": "Count customers by status",
+        "description": "This is a lightweight alternative to fetching a page when a client only needs facet numbers.",
+        "operationId": "customer_stats",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Case-insensitive substring search across name, email, company, and phone.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "description": "Filter by status: `all`, `lead`, `active`, or `inactive`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "deleted",
+            "in": "query",
+            "description": "`true` counts trashed records instead of active ones.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Status counts",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Correlation ID for logs and audit events."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerStats"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid bearer token",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Correlation ID for logs and audit events."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid filter",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Correlation ID for logs and audit events."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Database failure",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Correlation ID for logs and audit events."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/customers/{id}": {
+      "get": {
+        "tags": [
+          "customers"
+        ],
+        "summary": "Fetch one customer",
+        "description": "`If-None-Match` is honored for cheap polling: a current tag returns `304` without a body.\nTrashed customers are visible through the list's `deleted=true` scope, not this endpoint.",
+        "operationId": "get_customer",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Customer ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "description": "Return 304 when this ETag is current",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The customer",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Strong version tag; send it back in `If-Match`."
+              },
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Correlation ID for logs and audit events."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Customer"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "The client's ETag is current",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Correlation ID for logs and audit events."
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid bearer token",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Correlation ID for logs and audit events."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Customer not found",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Correlation ID for logs and audit events."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Database failure",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Correlation ID for logs and audit events."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "customers"
+        ],
+        "summary": "Replace a customer",
+        "description": "The fetch, update, and audit event run in one transaction so the history cannot diverge from\nthe row. Without `If-Match` the update is unconditional but still serialized by the write lock.",
+        "operationId": "update_customer",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Customer ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "Expected current version for optimistic concurrency",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CustomerInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Customer updated",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Strong version tag; send it back in `If-Match`."
+              },
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Correlation ID for logs and audit events."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Customer"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed JSON or invalid If-Match header",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Correlation ID for logs and audit events."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid bearer token",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Correlation ID for logs and audit events."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Customer not found",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Correlation ID for logs and audit events."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Email already exists",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Correlation ID for logs and audit events."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "The customer version does not match If-Match",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Correlation ID for logs and audit events."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request body too large",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Correlation ID for logs and audit events."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Content-Type must be application/json",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Correlation ID for logs and audit events."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation failed",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Correlation ID for logs and audit events."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Database failure",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Correlation ID for logs and audit events."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "customers"
+        ],
+        "summary": "Move a customer to the trash",
+        "description": "Returns `204` and deliberately no body. The row and its audit trail remain in SQLite, so this\nis recoverable; a permanent purge is not exposed over HTTP. A failing `If-Match` returns `412`\neven when the row is missing, as RFC 9110 requires.",
+        "operationId": "delete_customer",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Customer ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "Expected current version for optimistic concurrency",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Customer moved to the trash",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Correlation ID for logs and audit events."
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid bearer token",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Correlation ID for logs and audit events."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Customer not found",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Correlation ID for logs and audit events."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "The customer version does not match If-Match",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Correlation ID for logs and audit events."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Database failure",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Correlation ID for logs and audit events."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "customers"
+        ],
+        "summary": "Partially update a customer",
+        "description": "PATCH always uses the current version as the expected version, so two PATCHes serialized by\nthe write lock cannot silently drop each other's fields. An explicit `If-Match` is still\nchecked first for callers that want strict concurrency.",
+        "operationId": "patch_customer",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Customer ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "Expected current version for optimistic concurrency",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CustomerPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Customer updated",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Strong version tag; send it back in `If-Match`."
+              },
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Correlation ID for logs and audit events."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Customer"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed JSON or invalid If-Match header",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Correlation ID for logs and audit events."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid bearer token",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Correlation ID for logs and audit events."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Customer not found",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Correlation ID for logs and audit events."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Email already exists",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Correlation ID for logs and audit events."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "The customer version does not match If-Match",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Correlation ID for logs and audit events."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request body too large",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Correlation ID for logs and audit events."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Content-Type must be application/json",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Correlation ID for logs and audit events."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation failed",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Correlation ID for logs and audit events."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Database failure",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Correlation ID for logs and audit events."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/customers/{id}/history": {
+      "get": {
+        "tags": [
+          "customers"
+        ],
+        "summary": "Audit history for one customer",
+        "description": "History is readable for trashed customers too, which is important for reviewing a delete\nbefore restoring it. A missing id is `404`; an existing row with no events returns an empty\npage.",
+        "operationId": "customer_history",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Customer ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Maximum events to return (1-200).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Return events with a lower event id (the `nextBefore` value from the previous page).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of events, newest first",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Correlation ID for logs and audit events."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoryPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid bearer token",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Correlation ID for logs and audit events."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Customer not found",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Correlation ID for logs and audit events."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid pagination parameters",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Correlation ID for logs and audit events."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Database failure",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Correlation ID for logs and audit events."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/customers/{id}/restore": {
+      "post": {
+        "tags": [
+          "customers"
+        ],
+        "summary": "Restore a customer from the trash",
+        "description": "A row that is already active is a validation error (`422`) rather than a silent success. The\nresponse includes a new `ETag` because restore bumps the version.",
+        "operationId": "restore_customer",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Customer ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "Expected current version for optimistic concurrency",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Customer restored",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Correlation ID for logs and audit events."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Customer"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid bearer token",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Correlation ID for logs and audit events."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Customer not found",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Correlation ID for logs and audit events."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "The customer version does not match If-Match",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Correlation ID for logs and audit events."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The customer is already active",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Correlation ID for logs and audit events."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Database failure",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Correlation ID for logs and audit events."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/docs": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Redirect to the Swagger UI",
+        "description": "A redirect keeps the friendly `/docs` URL while the actual HTML remains a static asset that\ncan be cached and served without a Rust template.",
+        "operationId": "docs_redirect",
+        "responses": {
+          "308": {
+            "description": "Permanent redirect to /swagger.html",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Correlation ID for logs and audit events."
+              }
+            }
+          }
+        },
+        "security": [
+          {}
+        ]
+      }
+    },
+    "/events": {
+      "get": {
+        "tags": [
+          "customers"
+        ],
+        "summary": "Audit events feed for integrations",
+        "description": "Keyset pagination by event id (`after`) makes this safe to poll without missing or replaying\nrows. The feed exposes the same events as the per-customer history, including the actor.",
+        "operationId": "events_feed",
+        "parameters": [
+          {
+            "name": "after",
+            "in": "query",
+            "description": "Return events with an id greater than this value (incremental sync cursor).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Maximum events to return (1-500).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of events in ascending id order",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Correlation ID for logs and audit events."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventsPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid bearer token",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Correlation ID for logs and audit events."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid cursor or limit",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Correlation ID for logs and audit events."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Database failure",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Correlation ID for logs and audit events."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/health": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Readiness check (database and schema included)",
+        "operationId": "health",
+        "responses": {
+          "200": {
+            "description": "The service, database, and schema are healthy",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Correlation ID for logs and audit events."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The database check failed",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Correlation ID for logs and audit events."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Draining or schema mismatch",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Correlation ID for logs and audit events."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadinessFailure"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {}
+        ]
+      }
+    },
+    "/health/live": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Liveness check (process only)",
+        "operationId": "health_live",
+        "responses": {
+          "200": {
+            "description": "The process is running",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Correlation ID for logs and audit events."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LiveHealth"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {}
+        ]
+      }
+    },
+    "/health/ready": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Readiness check (database and schema included)",
+        "operationId": "health_ready",
+        "responses": {
+          "200": {
+            "description": "The service, database, and schema are healthy",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Correlation ID for logs and audit events."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The database check failed",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Correlation ID for logs and audit events."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Draining or schema mismatch",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Correlation ID for logs and audit events."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadinessFailure"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {}
+        ]
+      }
+    },
+    "/metrics": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Prometheus metrics",
+        "description": "The response is public so a scraper does not need the API token. Counters are process-local\nand reset on restart; long-term storage belongs to Prometheus.",
+        "operationId": "metrics",
+        "responses": {
+          "200": {
+            "description": "Text exposition format",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Correlation ID for logs and audit events."
+              }
+            }
+          }
+        },
+        "security": [
+          {}
+        ]
+      }
+    },
+    "/version": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Build and API version",
+        "operationId": "version",
+        "responses": {
+          "200": {
+            "description": "The running build version",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Correlation ID for logs and audit events."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Version"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {}
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "BulkAction": {
+        "type": "string",
+        "description": "One operation applied by `POST /customers/bulk`.",
+        "enum": [
+          "delete",
+          "restore",
+          "status"
+        ]
+      },
+      "BulkFailure": {
+        "type": "object",
+        "description": "One id that failed during a bulk operation.",
+        "required": [
+          "id",
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "Human-readable reason."
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Customer id."
+          }
+        }
+      },
+      "BulkRequest": {
+        "type": "object",
+        "description": "Request body for a bulk operation.",
+        "required": [
+          "action",
+          "ids"
+        ],
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/BulkAction",
+            "description": "Operation to apply."
+          },
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "Customer ids; deduplicated and capped at 200 by the handler."
+          },
+          "status": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Required when `action` is `status`."
+          }
+        },
+        "additionalProperties": false
+      },
+      "BulkResult": {
+        "type": "object",
+        "description": "Per-record bulk result. The endpoint succeeds even when individual ids fail.",
+        "required": [
+          "updated",
+          "missing",
+          "errors"
+        ],
+        "properties": {
+          "errors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BulkFailure"
+            },
+            "description": "Ids that failed for another reason."
+          },
+          "missing": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "Ids that no longer existed (or were not in the expected trash state)."
+          },
+          "updated": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Number of records changed."
+          }
+        }
+      },
+      "Customer": {
+        "type": "object",
+        "description": "The public customer representation returned by the API.",
+        "required": [
+          "id",
+          "firstName",
+          "lastName",
+          "email",
+          "status",
+          "createdAt",
+          "updatedAt",
+          "version"
+        ],
+        "properties": {
+          "company": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Optional company/organization."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Creation timestamp in UTC."
+          },
+          "deletedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Set when the record is in the trash; `null` for active records."
+          },
+          "email": {
+            "type": "string",
+            "description": "Canonical lower-case address."
+          },
+          "firstName": {
+            "type": "string",
+            "description": "Given name, trimmed at write time."
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Database identifier; also used in URLs and audit events."
+          },
+          "lastName": {
+            "type": "string",
+            "description": "Family name, trimmed at write time."
+          },
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Free-form notes, capped at 4,000 characters on write."
+          },
+          "phone": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Optional phone number; `None` means absent, not an empty string."
+          },
+          "status": {
+            "$ref": "#/components/schemas/CustomerStatus",
+            "description": "Lifecycle state."
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Last mutation timestamp in UTC."
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Incremented on every successful update; useful for optimistic concurrency."
+          }
+        }
+      },
+      "CustomerEvent": {
+        "type": "object",
+        "description": "One persisted audit event for a customer.",
+        "required": [
+          "id",
+          "customerId",
+          "action",
+          "createdAt"
+        ],
+        "properties": {
+          "action": {
+            "type": "string",
+            "description": "`create`, `replace`, `patch`, `status`, `delete`, `restore`, or `import`."
+          },
+          "actor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Actor name supplied by the deployment (token name or proxy identity), when known."
+          },
+          "after": {
+            "description": "Snapshot after the mutation; absent for hard deletes (not exposed)."
+          },
+          "before": {
+            "description": "Snapshot before the mutation; absent for creates."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Event timestamp in UTC."
+          },
+          "customerId": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Customer the event belongs to."
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Event id, increasing within the table."
+          },
+          "requestId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Correlation id from the request that produced the event, when available."
+          }
+        }
+      },
+      "CustomerInput": {
+        "type": "object",
+        "description": "Incoming create/replace payload. Validation turns this into a [`NewCustomer`].",
+        "required": [
+          "firstName",
+          "lastName",
+          "email"
+        ],
+        "properties": {
+          "company": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Optional company (maximum 160 characters)."
+          },
+          "email": {
+            "type": "string",
+            "description": "Required address; canonicalized during validation."
+          },
+          "firstName": {
+            "type": "string",
+            "description": "Required given name (1–100 characters after trimming)."
+          },
+          "lastName": {
+            "type": "string",
+            "description": "Required family name (1–100 characters after trimming)."
+          },
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Optional notes (maximum 4,000 characters)."
+          },
+          "phone": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Optional phone (maximum 40 characters)."
+          },
+          "status": {
+            "type": "string",
+            "description": "Lifecycle status; omitted or empty defaults to `lead`."
+          }
+        },
+        "additionalProperties": false,
+        "example": {
+          "company": "Analytical Engines Ltd",
+          "email": "ada@example.com",
+          "firstName": "Ada",
+          "lastName": "Lovelace",
+          "notes": "Prefers email.",
+          "phone": "+1 555 0100",
+          "status": "active"
+        }
+      },
+      "CustomerList": {
+        "type": "object",
+        "description": "Page envelope returned by `GET /customers`.",
+        "required": [
+          "customers",
+          "total",
+          "limit",
+          "offset",
+          "hasMore",
+          "statusCounts"
+        ],
+        "properties": {
+          "customers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Customer"
+            },
+            "description": "Rows on this page."
+          },
+          "hasMore": {
+            "type": "boolean",
+            "description": "True when another page exists."
+          },
+          "limit": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Effective page size."
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Opaque cursor for the next page; null when there is no next page or the sort is custom."
+          },
+          "offset": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Offset used for this page; zero for cursor pages."
+          },
+          "statusCounts": {
+            "$ref": "#/components/schemas/CustomerStats",
+            "description": "Status counts for the same search/deleted scope as this page."
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Total customers matching the filters, independent of pagination."
+          }
+        }
+      },
+      "CustomerPatch": {
+        "type": "object",
+        "description": "Partial update payload. Absent fields are unchanged; nullable fields can be explicitly\ncleared by sending `null`.",
+        "properties": {
+          "company": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`Some(None)` clears the company."
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`None` = absent, `Some(None)` = explicit null (rejected), `Some(Some)` = replacement."
+          },
+          "firstName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`None` = absent, `Some(None)` = explicit null (rejected), `Some(Some)` = replacement."
+          },
+          "lastName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`None` = absent, `Some(None)` = explicit null (rejected), `Some(Some)` = replacement."
+          },
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`Some(None)` clears notes."
+          },
+          "phone": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`Some(None)` clears the phone."
+          },
+          "status": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`None` = absent, `Some(None)` = explicit null (rejected), `Some(Some)` = replacement."
+          }
+        },
+        "additionalProperties": false
+      },
+      "CustomerStats": {
+        "type": "object",
+        "description": "Counts for the active search/trash scope.",
+        "required": [
+          "total",
+          "active",
+          "leads",
+          "inactive"
+        ],
+        "properties": {
+          "active": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Rows with status `active`."
+          },
+          "inactive": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Rows with status `inactive`."
+          },
+          "leads": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Rows with status `lead`."
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "All rows in scope."
+          }
+        }
+      },
+      "CustomerStatus": {
+        "type": "string",
+        "description": "Customer lifecycle status. Kept as an enum so invalid states cannot be constructed.",
+        "enum": [
+          "lead",
+          "active",
+          "inactive"
+        ]
+      },
+      "DuplicateGroup": {
+        "type": "object",
+        "description": "A group of active customers sharing a normalized phone or full name.",
+        "required": [
+          "field",
+          "value",
+          "customers"
+        ],
+        "properties": {
+          "customers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Customer"
+            },
+            "description": "Matching active customers, ordered by id."
+          },
+          "field": {
+            "type": "string",
+            "description": "`phone` or `name`."
+          },
+          "value": {
+            "type": "string",
+            "description": "Normalized shared value."
+          }
+        }
+      },
+      "ErrorBody": {
+        "type": "object",
+        "description": "Serialized error payload shared by all API errors.",
+        "required": [
+          "error",
+          "code"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Stable machine-readable code for client branching."
+          },
+          "details": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "Optional per-field validation messages, keyed by the request field name.",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "error": {
+            "type": "string",
+            "description": "Human-readable error message."
+          },
+          "requestId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Correlation ID also returned in the X-Request-Id response header.\n\nMiddleware adds it after the response is built, so handlers can usually leave it `None`."
+          }
+        },
+        "example": {
+          "code": "validation_failed",
+          "details": {
+            "email": "Enter a valid email address."
+          },
+          "error": "Enter a valid email address, for example name@company.com.",
+          "requestId": "2f0f1c3e-..."
+        }
+      },
+      "EventsPage": {
+        "type": "object",
+        "description": "One page of the audit events feed.",
+        "required": [
+          "events"
+        ],
+        "properties": {
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CustomerEvent"
+            },
+            "description": "Events in ascending id order."
+          },
+          "nextAfter": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Pass as `after` to continue; `null` when the caller is caught up."
+          }
+        }
+      },
+      "Health": {
+        "type": "object",
+        "description": "Readiness response: the process can serve and the database answered.",
+        "required": [
+          "status",
+          "database",
+          "apiVersion"
+        ],
+        "properties": {
+          "apiVersion": {
+            "type": "string",
+            "description": "The versioned API contract, currently [`crate::API_VERSION`]."
+          },
+          "database": {
+            "type": "string",
+            "description": "`\"connected\"` after a successful `SELECT 1`."
+          },
+          "status": {
+            "type": "string",
+            "description": "Always `\"ok\"` when the handler returns `200`."
+          }
+        }
+      },
+      "HistoryPage": {
+        "type": "object",
+        "description": "One page of a customer's audit history.",
+        "required": [
+          "events"
+        ],
+        "properties": {
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CustomerEvent"
+            },
+            "description": "Events in this page, newest first."
+          },
+          "nextBefore": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Pass as `before` to fetch the next (older) page; `null` when exhausted."
+          }
+        }
+      },
+      "ImportFailure": {
+        "type": "object",
+        "description": "One import row that failed validation or persistence.",
+        "required": [
+          "index",
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "Human-readable reason."
+          },
+          "index": {
+            "type": "integer",
+            "description": "Zero-based index in the submitted array.",
+            "minimum": 0
+          }
+        }
+      },
+      "ImportResult": {
+        "type": "object",
+        "description": "Per-row import result. Import is intentionally partial-success.",
+        "required": [
+          "created",
+          "valid",
+          "failed",
+          "dryRun"
+        ],
+        "properties": {
+          "created": {
+            "type": "integer",
+            "description": "Number of rows created (zero for a dry run).",
+            "minimum": 0
+          },
+          "dryRun": {
+            "type": "boolean",
+            "description": "True when the request only validated rows and wrote nothing."
+          },
+          "failed": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ImportFailure"
+            },
+            "description": "Rows that failed."
+          },
+          "valid": {
+            "type": "integer",
+            "description": "Rows that passed input validation (created or ready to create).",
+            "minimum": 0
+          }
+        }
+      },
+      "ImportRow": {
+        "type": "object",
+        "description": "One import row.\n\nServer-owned fields (`id`, timestamps, `version`, `deletedAt`) are accepted for round-tripping\nan export and are never persisted as supplied.",
+        "required": [
+          "firstName",
+          "lastName",
+          "email"
+        ],
+        "properties": {
+          "company": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Optional company (maximum 160 characters)."
+          },
+          "createdAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Accepted from a JSON export and ignored."
+          },
+          "deletedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Accepted from a JSON export and ignored."
+          },
+          "email": {
+            "type": "string",
+            "description": "Email address; canonicalized during validation."
+          },
+          "firstName": {
+            "type": "string",
+            "description": "Given name (1–100 characters)."
+          },
+          "id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Accepted from a JSON export and ignored."
+          },
+          "lastName": {
+            "type": "string",
+            "description": "Family name (1–100 characters)."
+          },
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Optional notes (maximum 4,000 characters)."
+          },
+          "phone": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Optional phone (maximum 40 characters)."
+          },
+          "status": {
+            "type": "string",
+            "description": "Lifecycle status; empty or omitted defaults to `lead`."
+          },
+          "updatedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Accepted from a JSON export and ignored."
+          },
+          "version": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Accepted from a JSON export and ignored."
+          }
+        },
+        "additionalProperties": false
+      },
+      "LiveHealth": {
+        "type": "object",
+        "description": "Liveness response: the process is running; the database is intentionally not checked.",
+        "required": [
+          "status",
+          "apiVersion"
+        ],
+        "properties": {
+          "apiVersion": {
+            "type": "string",
+            "description": "The versioned API contract, currently [`crate::API_VERSION`]."
+          },
+          "status": {
+            "type": "string",
+            "description": "Always `\"ok\"`."
+          }
+        }
+      },
+      "ReadinessFailure": {
+        "type": "object",
+        "description": "Failure body for readiness checks (draining or schema mismatch).",
+        "required": [
+          "status",
+          "apiVersion"
+        ],
+        "properties": {
+          "apiVersion": {
+            "type": "string",
+            "description": "The versioned API contract."
+          },
+          "expectedSchemaVersion": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Migration version compiled into this binary."
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Machine-readable reason for an unready database, when applicable."
+          },
+          "schemaVersion": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Migration version applied to the database, when it differs."
+          },
+          "status": {
+            "type": "string",
+            "description": "`\"draining\"` or `\"unready\"`."
+          }
+        }
+      },
+      "Version": {
+        "type": "object",
+        "description": "Build metadata exposed at `GET /api/v1/version`.",
+        "required": [
+          "version",
+          "apiVersion",
+          "expectedSchemaVersion"
+        ],
+        "properties": {
+          "apiVersion": {
+            "type": "string",
+            "description": "REST API version, currently [`crate::API_VERSION`]."
+          },
+          "buildTime": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Optional build timestamp supplied through `BUILD_TIME`."
+          },
+          "expectedSchemaVersion": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Migration version compiled into this binary."
+          },
+          "gitSha": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Optional Git commit supplied at build time through `GIT_SHA`."
+          },
+          "schemaVersion": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Migration version applied to the database; absent when the database cannot be read."
+          },
+          "version": {
+            "type": "string",
+            "description": "Cargo package version compiled into the binary."
+          }
+        }
+      }
+    },
+    "securitySchemes": {
+      "bearer_auth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "opaque"
+      }
+    }
+  },
+  "security": [
+    {
+      "bearer_auth": []
+    }
+  ],
+  "tags": [
+    {
+      "name": "system",
+      "description": "Service health"
+    },
+    {
+      "name": "customers",
+      "description": "Customer directory operations"
+    }
+  ]
+}

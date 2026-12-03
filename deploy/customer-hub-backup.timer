@@ -1,0 +1,13 @@
+[Unit]
+Description=Daily Customer Hub backup
+Documentation=file:/opt/customer-hub/docs/runbook.md
+
+[Timer]
+OnCalendar=*-*-* 03:15:00
+RandomizedDelaySec=15m
+AccuracySec=1m
+Persistent=true
+Unit=customer-hub-backup.service
+
+[Install]
+WantedBy=timers.target

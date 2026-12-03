@@ -1,0 +1,63 @@
+name: Nightly load test
+
+on:
+  schedule:
+    - cron: "0 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: load-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  k6:
+    name: k6 load test
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    # A load-test result is informative rather than a merge gate.
+    continue-on-error: true
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Install the pinned Rust toolchain
+        uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          toolchain: 1.99.1
+      - name: Cache Rust build artifacts
+        uses: Swatinem/rust-cache@2201cc584a476d1b508be977bbe4b7d1c7a52e9c # v2.9.3
+      - name: Build the release server
+        run: cargo build --locked --release
+      - name: Run k6 against a temporary server
+        run: |
+          tmp="$(mktemp -d)"
+          port=3202
+          trap 'kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true; rm -rf "$tmp"' EXIT
+          mkdir -p test-results/load
+          STATIC_DIR=static HOST=127.0.0.1 PORT="$port" \
+            DATABASE_URL="sqlite://$tmp/load.db" \
+            ./target/release/customer-hub >"$tmp/server.log" 2>&1 &
+          pid=$!
+          for _ in $(seq 1 60); do
+            if curl -fsS "http://127.0.0.1:$port/api/v1/health" >/dev/null; then
+              break
+            fi
+            sleep 0.5
+          done
+          docker run --rm \
+            --network host \
+            -e "BASE_URL=http://127.0.0.1:$port/api/v1" \
+            -v "$PWD/scripts:/scripts:ro" \
+            -v "$PWD/test-results/load:/results" \
+            grafana/k6:0.54.0 run \
+            --summary-export=/results/summary.json \
+            /scripts/load.js
+      - name: Upload load-test results
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: k6-results
+          path: test-results/load
+          if-no-files-found: ignore

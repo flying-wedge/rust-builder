@@ -1,0 +1,13 @@
+[Unit]
+Description=Weekly Customer Hub backup restore drill
+Documentation=file:/opt/customer-hub/docs/runbook.md
+
+[Timer]
+OnCalendar=Sun *-*-* 04:30:00
+RandomizedDelaySec=30m
+AccuracySec=5m
+Persistent=true
+Unit=customer-hub-backup-verify.service
+
+[Install]
+WantedBy=timers.target

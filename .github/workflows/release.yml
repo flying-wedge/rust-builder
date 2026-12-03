@@ -1,0 +1,96 @@
+name: Release artifacts
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: Package ${{ matrix.platform }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            platform: linux-x86_64
+          - os: macos-14
+            platform: macos-arm64
+          - os: windows-latest
+            platform: windows-x86_64
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Install the pinned Rust toolchain
+        uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          toolchain: 1.99.1
+      - name: Cache Rust build artifacts
+        uses: Swatinem/rust-cache@2201cc584a476d1b508be977bbe4b7d1c7a52e9c # v2.9.3
+      - name: Verify the tagged commit
+        if: runner.os != 'Windows'
+        shell: bash
+        run: cargo test --locked --all-targets
+      - name: Build the release binary
+        run: cargo build --locked --release
+      - name: Package the binary and static assets
+        shell: bash
+        run: |
+          mkdir -p dist
+          binary="target/release/customer-hub"
+          if [ -f "${binary}.exe" ]; then
+            binary="${binary}.exe"
+          fi
+          archive="dist/customer-hub-${GITHUB_REF_NAME}-${{ matrix.platform }}.tar.gz"
+          tar -czf "$archive" "$binary" static
+          checksum="dist/SHA256SUMS-${{ matrix.platform }}"
+          if command -v sha256sum >/dev/null 2>&1; then
+            sha256sum "$archive" > "$checksum"
+          elif command -v shasum >/dev/null 2>&1; then
+            shasum -a 256 "$archive" > "$checksum"
+          elif command -v openssl >/dev/null 2>&1; then
+            openssl dgst -sha256 "$archive" > "$checksum"
+          else
+            echo "no SHA-256 tool available" >&2
+            exit 1
+          fi
+      - name: Upload release artifacts
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release-${{ matrix.platform }}
+          path: dist
+          if-no-files-found: error
+
+  sbom:
+    name: SBOM
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Install the pinned Rust toolchain
+        uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          toolchain: 1.99.1
+      - name: Cache Rust build artifacts
+        uses: Swatinem/rust-cache@2201cc584a476d1b508be977bbe4b7d1c7a52e9c # v2.9.3
+      - name: Install cargo-cyclonedx
+        uses: taiki-e/install-action@1919c4a95903d2c33e4a221102edca87309fc14b # v2.89.0
+        with:
+          tool: cargo-cyclonedx
+      - name: Generate the CycloneDX SBOM
+        run: cargo cyclonedx --format json --spec-version 1.5 --override-filename sbom
+      - name: Collect the SBOM artifact
+        run: |
+          mkdir -p dist
+          mv sbom.json dist/sbom.cdx.json
+      - name: Upload the SBOM
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: sbom
+          path: dist/sbom.cdx.json
+          if-no-files-found: error

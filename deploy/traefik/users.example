@@ -1,0 +1,10 @@
+# Example only. Copy to deploy/traefik/users and replace the placeholder.
+#
+# Generate a bcrypt entry (htpasswd from apache2-utils/httpd-tools):
+#   htpasswd -nB admin > deploy/traefik/users   # prompts for the password
+#   chmod 600 deploy/traefik/users
+#
+# Traefik reads one `username:bcrypt-hash` line per user from usersFile. The
+# placeholder below is intentionally invalid so the proxy fails closed if it is
+# started before credentials are configured.
+admin:REPLACE_WITH_BCRYPT_HASH

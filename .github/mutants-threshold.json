@@ -1,0 +1,5 @@
+{
+  "minimumMutationScore": 60,
+  "advisory": true,
+  "description": "Advisory mutation-score floor for the weekly full run. cargo-mutants has no native threshold, so .github/scripts/check-mutants.mjs computes caught / (caught + missed + timeout). Raised from 50 to 60 after the review; keep advisory=true until the revised score has been stable across a few runs, then set it to false to enforce the floor (target 70+)."
+}

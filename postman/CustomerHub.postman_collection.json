@@ -1,0 +1,1260 @@
+{
+  "info": {
+    "_postman_id": "088d988e-5978-4c81-849a-2923a06943f8",
+    "name": "Customer Hub API",
+    "description": "Customer Hub REST API (v1).\n\nRun the collection in order with the Collection Runner. The create request stores `customerId`, `customerVersion`, `customerEmail`, and `customerStatus`; later requests use them for paths and `If-Match`.\n\nSecurity: set `bearerToken` in the environment when the server has `AUTH_TOKEN` enabled. Leave it empty for the default local no-auth mode. The app accepts `Host: 127.0.0.1` / `localhost` and rejects foreign `Origin` headers on mutations; do not add an `Origin` header.\n\nBase URL: `http://127.0.0.1:3000/api/v1` (the app must be running).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{bearerToken}}",
+        "type": "string"
+      }
+    ]
+  },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "// The app requires a Host header of localhost/127.0.0.1 by default.",
+          "// Postman derives Host from the request URL; do not add an Origin header.",
+          "if (!pm.collectionVariables.get('baseUrl')) {",
+          "  pm.collectionVariables.set('baseUrl', 'http://127.0.0.1:3000/api/v1');",
+          "}"
+        ]
+      }
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://127.0.0.1:3000/api/v1",
+      "type": "string"
+    },
+    {
+      "key": "bearerToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "customerId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "customerVersion",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "customerEmail",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "customerStatus",
+      "value": "lead",
+      "type": "string"
+    },
+    {
+      "key": "rootUrl",
+      "value": "http://127.0.0.1:3000",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "System",
+      "description": "Health, version, and machine-readable contract.",
+      "item": [
+        {
+          "name": "Readiness",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('database is connected', function () { pm.expect(body.database).to.eql('connected'); });",
+                  "pm.test('API version is v1', function () { pm.expect(body.apiVersion).to.eql('v1'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/health",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "health"
+              ]
+            },
+            "description": "Readiness probe including database connectivity."
+          },
+          "response": []
+        },
+        {
+          "name": "Liveness",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('status is ok', function () { pm.expect(body.status).to.eql('ok'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/health/live",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "health",
+                "live"
+              ]
+            },
+            "description": "Liveness probe that does not touch the database."
+          },
+          "response": []
+        },
+        {
+          "name": "Version",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('API version is v1', function () { pm.expect(body.apiVersion).to.eql('v1'); });",
+                  "pm.test('build version is present', function () { pm.expect(body.version).to.be.a('string').and.not.empty; });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/version",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "version"
+              ]
+            },
+            "description": "Build and API version."
+          },
+          "response": []
+        },
+        {
+          "name": "OpenAPI document",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('OpenAPI 3.x', function () { pm.expect(body.openapi).to.match(/^3\\./); });",
+                  "pm.test('customers path is documented', function () { pm.expect(body.paths).to.have.property('/customers'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/openapi.json",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "openapi.json"
+              ]
+            },
+            "description": "OpenAPI 3.1 contract for every endpoint. Also rendered at /swagger.html."
+          },
+          "response": []
+        },
+        {
+          "name": "Metrics",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', function () { pm.response.to.have.status(200); });",
+                  "pm.test('request counter', function () { pm.expect(pm.response.text()).to.contain('customer_hub_requests_total'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "text/plain"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/metrics",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "metrics"
+              ]
+            },
+            "description": "Prometheus text metrics."
+          },
+          "response": []
+        },
+        {
+          "name": "Kubernetes healthz alias",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{rootUrl}}/healthz",
+              "host": [
+                "{{rootUrl}}"
+              ],
+              "path": [
+                "healthz"
+              ]
+            },
+            "description": "Root healthz alias."
+          },
+          "response": []
+        },
+        {
+          "name": "Kubernetes readyz alias",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{rootUrl}}/readyz",
+              "host": [
+                "{{rootUrl}}"
+              ],
+              "path": [
+                "readyz"
+              ]
+            },
+            "description": "Root readyz alias."
+          },
+          "response": []
+        },
+        {
+          "name": "Swagger docs redirect",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"docs reachable\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "text/html"
+              }
+            ],
+            "url": {
+              "raw": "{{rootUrl}}/docs",
+              "host": [
+                "{{rootUrl}}"
+              ],
+              "path": [
+                "docs"
+              ]
+            },
+            "description": "Redirects to /swagger.html; Postman follows the redirect."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Customers",
+      "description": "Run in order. Create stores the variables used by the remaining requests.",
+      "item": [
+        {
+          "name": "Create customer",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201 Created', function () { pm.response.to.have.status(201); });",
+                  "pm.test('Location header is present', function () { pm.response.to.have.header('Location'); });",
+                  "pm.test('ETag header is present', function () { pm.response.to.have.header('ETag'); });",
+                  "const body = pm.response.json();",
+                  "pm.collectionVariables.set('customerId', String(body.id));",
+                  "pm.collectionVariables.set('customerVersion', String(body.version));",
+                  "pm.collectionVariables.set('customerEmail', body.email);",
+                  "pm.collectionVariables.set('customerStatus', body.status);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "postman-create-{{$timestamp}}-{{$randomInt}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"firstName\": \"Ada\",\n  \"lastName\": \"Lovelace\",\n  \"email\": \"postman-{{$timestamp}}-{{$randomInt}}@example.com\",\n  \"phone\": \"+1 555 0100\",\n  \"company\": \"Analytical Engines Ltd\",\n  \"status\": \"lead\",\n  \"notes\": \"Created by the Postman collection.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/customers",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "customers"
+              ]
+            },
+            "description": "Creates a customer with a unique email. Stores id, version, email, and status for later requests."
+          },
+          "response": []
+        },
+        {
+          "name": "Get customer",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.collectionVariables.set('customerVersion', String(body.version));",
+                  "pm.collectionVariables.set('customerEmail', body.email);",
+                  "pm.collectionVariables.set('customerStatus', body.status);",
+                  "pm.test('ETag matches version', function () { pm.expect(pm.response.headers.get('ETag')).to.eql('\\\"' + body.version + '\\\"'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/customers/{{customerId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "customers",
+                "{{customerId}}"
+              ]
+            },
+            "description": "Fetches the created customer. Also refreshes customerVersion/customerEmail from the response."
+          },
+          "response": []
+        },
+        {
+          "name": "List customers",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 OK\", function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test(\"page envelope\", function () {",
+                  "  pm.expect(body).to.have.property(\"customers\");",
+                  "  pm.expect(body).to.have.property(\"total\");",
+                  "  pm.expect(body).to.have.property(\"limit\");",
+                  "  pm.expect(body).to.have.property(\"offset\");",
+                  "  pm.expect(body).to.have.property(\"hasMore\");",
+                  "  pm.expect(body).to.have.property(\"nextCursor\");",
+                  "  pm.expect(body).to.have.property(\"statusCounts\");",
+                  "  pm.expect(body.customers).to.be.an(\"array\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/customers?limit=50&offset=0",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "customers"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "50"
+                },
+                {
+                  "key": "offset",
+                  "value": "0"
+                }
+              ]
+            },
+            "description": "Lists the first page and the filtered total."
+          },
+          "response": []
+        },
+        {
+          "name": "List customers (search and filter)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('matches the created customer when variables are set', function () {",
+                  "  if (pm.collectionVariables.get('customerEmail')) {",
+                  "    pm.expect(body.total).to.be.at.least(1);",
+                  "  }",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/customers?q={{customerEmail}}&status={{customerStatus}}&limit=50&offset=0",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "customers"
+              ],
+              "query": [
+                {
+                  "key": "q",
+                  "value": "{{customerEmail}}"
+                },
+                {
+                  "key": "status",
+                  "value": "{{customerStatus}}"
+                },
+                {
+                  "key": "limit",
+                  "value": "50"
+                },
+                {
+                  "key": "offset",
+                  "value": "0"
+                }
+              ]
+            },
+            "description": "Searches by the created customer's email and filters by its current status."
+          },
+          "response": []
+        },
+        {
+          "name": "Customer stats",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('counts are numbers', function () {",
+                  "  pm.expect(body.total).to.be.a('number');",
+                  "  pm.expect(body.active).to.be.a('number');",
+                  "  pm.expect(body.leads).to.be.a('number');",
+                  "  pm.expect(body.inactive).to.be.a('number');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/customers/stats",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "customers",
+                "stats"
+              ]
+            },
+            "description": "Counts by status across the whole directory."
+          },
+          "response": []
+        },
+        {
+          "name": "Replace customer (PUT)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const previous = Number(pm.collectionVariables.get('customerVersion'));",
+                  "pm.test('200 OK', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('version incremented', function () { pm.expect(body.version).to.eql(previous + 1); });",
+                  "pm.collectionVariables.set('customerVersion', String(body.version));",
+                  "pm.collectionVariables.set('customerEmail', body.email);",
+                  "pm.collectionVariables.set('customerStatus', body.status);",
+                  "pm.test('ETag matches version', function () { pm.expect(pm.response.headers.get('ETag')).to.eql('\\\"' + body.version + '\\\"'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"{{customerVersion}}\""
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"firstName\": \"Ada\",\n  \"lastName\": \"King\",\n  \"email\": \"{{customerEmail}}\",\n  \"phone\": \"+1 555 0100\",\n  \"company\": \"Analytical Engines Ltd\",\n  \"status\": \"active\",\n  \"notes\": \"Replaced by the Postman collection.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/customers/{{customerId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "customers",
+                "{{customerId}}"
+              ]
+            },
+            "description": "Replaces the customer and uses If-Match with the current version. Updates customerVersion/customerStatus."
+          },
+          "response": []
+        },
+        {
+          "name": "Patch customer (PATCH)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const previous = Number(pm.collectionVariables.get('customerVersion'));",
+                  "pm.test('200 OK', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('lastName patched', function () { pm.expect(body.lastName).to.eql('Byron'); });",
+                  "pm.test('version incremented', function () { pm.expect(body.version).to.eql(previous + 1); });",
+                  "pm.collectionVariables.set('customerVersion', String(body.version));",
+                  "pm.collectionVariables.set('customerEmail', body.email);",
+                  "pm.collectionVariables.set('customerStatus', body.status);",
+                  "pm.test('ETag matches version', function () { pm.expect(pm.response.headers.get('ETag')).to.eql('\\\"' + body.version + '\\\"'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"{{customerVersion}}\""
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"lastName\": \"Byron\",\n  \"status\": \"inactive\",\n  \"notes\": \"Patched by the Postman collection.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/customers/{{customerId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "customers",
+                "{{customerId}}"
+              ]
+            },
+            "description": "Updates only lastName/status/notes and uses If-Match. Updates customerVersion/customerStatus."
+          },
+          "response": []
+        },
+        {
+          "name": "Get customer (verify update)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('patched fields are present', function () {",
+                  "  pm.expect(body.lastName).to.eql('Byron');",
+                  "  pm.expect(body.status).to.eql('inactive');",
+                  "});",
+                  "pm.collectionVariables.set('customerVersion', String(body.version));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/customers/{{customerId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "customers",
+                "{{customerId}}"
+              ]
+            },
+            "description": "Confirms the PATCH result and refreshes the version."
+          },
+          "response": []
+        },
+        {
+          "name": "Delete customer (move to trash)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('204 No Content', function () { pm.response.to.have.status(204); });",
+                  "// Keep customerId/customerVersion for the trash and restore requests."
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "If-Match",
+                "value": "\"{{customerVersion}}\""
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/customers/{{customerId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "customers",
+                "{{customerId}}"
+              ]
+            },
+            "description": "Soft-deletes the customer with If-Match. The record remains available in the trash."
+          },
+          "response": []
+        },
+        {
+          "name": "List trash",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('trash contains the deleted customer', function () {",
+                  "  pm.expect(body.customers.some(function (customer) { return String(customer.id) === pm.collectionVariables.get('customerId'); })).to.be.true;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/customers?deleted=true&limit=50",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "customers"
+              ],
+              "query": [
+                {
+                  "key": "deleted",
+                  "value": "true"
+                },
+                {
+                  "key": "limit",
+                  "value": "50"
+                }
+              ]
+            },
+            "description": "Lists soft-deleted customers."
+          },
+          "response": []
+        },
+        {
+          "name": "Restore customer",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('restored', function () { pm.expect(body.deletedAt).to.be.null; });",
+                  "pm.collectionVariables.set('customerVersion', String(body.version));",
+                  "pm.collectionVariables.set('customerStatus', body.status);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/customers/{{customerId}}/restore",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "customers",
+                "{{customerId}}",
+                "restore"
+              ]
+            },
+            "description": "Restores the soft-deleted customer."
+          },
+          "response": []
+        },
+        {
+          "name": "Customer history",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', function () { pm.response.to.have.status(200); });",
+                  "const page = pm.response.json();",
+                  "pm.test('history includes mutations', function () {",
+                  "  const actions = page.events.map(function (event) { return event.action; });",
+                  "  pm.expect(actions).to.include('create');",
+                  "  pm.expect(actions).to.include('delete');",
+                  "  pm.expect(actions).to.include('restore');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/customers/{{customerId}}/history",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "customers",
+                "{{customerId}}",
+                "history"
+              ]
+            },
+            "description": "Audit events for the customer."
+          },
+          "response": []
+        },
+        {
+          "name": "Events feed",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', function () { pm.response.to.have.status(200); });",
+                  "const page = pm.response.json();",
+                  "pm.test('feed returns an events array', function () {",
+                  "  pm.expect(page.events).to.be.an('array');",
+                  "  pm.expect(page).to.have.property('nextAfter');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/events?after=0",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "events"
+              ],
+              "query": [
+                {
+                  "key": "after",
+                  "value": "0"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Bulk status update",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('one record updated', function () { pm.expect(body.updated).to.eql(1); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"action\": \"status\",\n  \"ids\": [{{customerId}}],\n  \"status\": \"inactive\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/customers/bulk",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "customers",
+                "bulk"
+              ]
+            },
+            "description": "Bulk status change. The ID is interpolated as a JSON number."
+          },
+          "response": []
+        },
+        {
+          "name": "Filtered stats",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('inactive count', function () { pm.expect(body.inactive).to.be.at.least(1); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/customers/stats?status=inactive",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "customers",
+                "stats"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "inactive"
+                }
+              ]
+            },
+            "description": "Stats scoped to the status filter."
+          },
+          "response": []
+        },
+        {
+          "name": "Export CSV",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', function () { pm.response.to.have.status(200); });",
+                  "pm.test('CSV content type', function () { pm.expect(pm.response.headers.get('Content-Type')).to.contain('text/csv'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "text/csv"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/customers/export?format=csv",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "customers",
+                "export"
+              ],
+              "query": [
+                {
+                  "key": "format",
+                  "value": "csv"
+                }
+              ]
+            },
+            "description": "Download a CSV attachment."
+          },
+          "response": []
+        },
+        {
+          "name": "Export JSON",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', function () { pm.response.to.have.status(200); });",
+                  "pm.test('JSON array', function () { pm.expect(pm.response.json()).to.be.an('array'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/customers/export?format=json",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "customers",
+                "export"
+              ],
+              "query": [
+                {
+                  "key": "format",
+                  "value": "json"
+                }
+              ]
+            },
+            "description": "Download a JSON attachment."
+          },
+          "response": []
+        },
+        {
+          "name": "Import customers",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('two records created', function () { pm.expect(body.created).to.eql(2); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "[\n  {\n    \"firstName\": \"Import\",\n    \"lastName\": \"One\",\n    \"email\": \"postman-import-{{$timestamp}}-1@example.com\",\n    \"phone\": \"+1 555 0199\",\n    \"status\": \"lead\"\n  },\n  {\n    \"firstName\": \"Import\",\n    \"lastName\": \"Two\",\n    \"email\": \"postman-import-{{$timestamp}}-2@example.com\",\n    \"phone\": \"+1 555 0199\",\n    \"status\": \"active\"\n  }\n]",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/customers/import",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "customers",
+                "import"
+              ]
+            },
+            "description": "Imports a JSON array; each row is validated independently."
+          },
+          "response": []
+        },
+        {
+          "name": "Duplicate detection",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', function () { pm.response.to.have.status(200); });",
+                  "pm.test('duplicate groups', function () { pm.expect(pm.response.json()).to.be.an('array'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/customers/duplicates",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "customers",
+                "duplicates"
+              ]
+            },
+            "description": "Groups active customers sharing a normalized phone or name."
+          },
+          "response": []
+        }
+      ]
+    }
+  ]
+}

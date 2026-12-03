@@ -1,0 +1,71 @@
+[Unit]
+Description=Customer Hub
+After=network.target
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=customer-hub
+Group=customer-hub
+WorkingDirectory=/opt/customer-hub
+EnvironmentFile=/etc/customer-hub/customer-hub.env
+ExecStart=/opt/customer-hub/customer-hub serve
+Restart=on-failure
+RestartSec=2
+TimeoutStartSec=30
+TimeoutStopSec=30
+UMask=0077
+StateDirectory=customer-hub
+StateDirectoryMode=0700
+ConfigurationDirectory=customer-hub
+ConfigurationDirectoryMode=0700
+
+# Hardening
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+PrivateMounts=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectClock=true
+ProtectHostname=true
+ProtectKernelLogs=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+ProtectProc=invisible
+ProcSubset=pid
+KeyringMode=private
+RestrictSUIDSGID=true
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+LockPersonality=true
+MemoryDenyWriteExecute=true
+RemoveIPC=true
+CapabilityBoundingSet=
+AmbientCapabilities=
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+ReadWritePaths=/var/lib/customer-hub
+
+# The default deployment binds 127.0.0.1 and is reached by a local proxy.
+# If a reverse proxy runs on another host, replace this with its address/CIDR.
+IPAddressDeny=any
+IPAddressAllow=localhost
+
+# Resource limits. Raise MemoryMax if the directory grows well beyond the
+# default 256M container limit.
+MemoryHigh=384M
+MemoryMax=512M
+TasksMax=64
+LimitNOFILE=4096
+LimitCORE=0
+
+# Optional, only on systemd >= 249 with a kernel >= 5.14 and BPF enabled:
+# RestrictFileSystems=ext4 btrfs xfs tmpfs proc sysfs
+
+[Install]
+WantedBy=multi-user.target

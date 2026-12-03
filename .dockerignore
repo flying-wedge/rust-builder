@@ -1,0 +1,13 @@
+target
+node_modules
+data
+test-results
+playwright-report
+blob-report
+.openchamber
+.git
+.github
+.env
+*.db
+*.db-shm
+*.db-wal
