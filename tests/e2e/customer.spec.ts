@@ -697,9 +697,9 @@ test("persists dark mode, follows the system preference and stays accessible", a
   await expect(page.locator("#api-status-text")).toHaveText("API connected");
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
 
-  // Theme variables flip after the module runs; wait for the transition (collapsed by
-  // prefers-reduced-motion) so axe measures final colours rather than a blend.
-  await page.waitForTimeout(150);
+  // The bootstrap in <head> applies the stored theme before first paint; assert the
+  // final text colour so axe never measures a stale light-theme fallback.
+  await expect(page.locator("#empty-title")).toHaveCSS("color", "rgb(238, 240, 250)");
   const darkResults = await new AxeBuilder({ page }).analyze();
   expect(darkResults.violations).toEqual([]);
 
@@ -718,6 +718,7 @@ test("shows an offline banner and retries the current view", async ({ page, cont
     /ERR_INTERNET_DISCONNECTED/i,
     /net::ERR/i,
     /NetworkError/i,
+    /NS_ERROR_OFFLINE/i,
     /WebKit encountered an internal error/i,
     /Failed to load resource/i,
   ]);
