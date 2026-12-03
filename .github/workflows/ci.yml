@@ -272,9 +272,6 @@ jobs:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    # Some repository visibility/GHAS combinations cannot use this action.
-    # Surface the result as advisory rather than blocking unrelated pull requests.
-    continue-on-error: true
     permissions:
       contents: read
       pull-requests: write
@@ -282,7 +279,10 @@ jobs:
       - name: Check out the repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Review dependency changes
-        uses: actions/dependency-review-action@da24556b548a50705dd671f47852072ea4c105d9 # v4.7.1
+        # Some repository visibility/GHAS combinations cannot use this action.
+        # Surface the result as advisory rather than blocking unrelated pull requests.
+        continue-on-error: true
+        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
         with:
           fail-on-severity: high
           comment-summary-in-pr: on-failure

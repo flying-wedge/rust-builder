@@ -7,6 +7,9 @@ All notable changes are documented here. The format follows
 
 ### Fixed
 
+- Dependency review now uses the current action release and is advisory at the
+  step level (job-level `continue-on-error` is ignored), with the repository
+  dependency graph enabled so the check can run.
 - The production image now rebuilds from the real sources; Docker restored older
   file mtimes, so Cargo reused the `fn main() {}` dependency-cache stub and the
   container exited immediately.
