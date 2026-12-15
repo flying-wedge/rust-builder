@@ -34,11 +34,19 @@ if (outcomeFiles.length === 0) {
 
 const counts = new Map();
 for (const file of outcomeFiles) {
-  let outcomes;
+  let parsed;
   try {
-    outcomes = JSON.parse(fs.readFileSync(file, "utf8"));
+    parsed = JSON.parse(fs.readFileSync(file, "utf8"));
   } catch (error) {
     console.error(`Could not parse ${file}: ${error.message}`);
+    process.exit(1);
+  }
+  // cargo-mutants <= 26 wrote a top-level array; 27 wraps it in an object.
+  const outcomes = Array.isArray(parsed) ? parsed : parsed?.outcomes;
+  if (!Array.isArray(outcomes)) {
+    console.error(
+      `Unexpected outcomes format in ${file}: expected an array or an object with an outcomes array`,
+    );
     process.exit(1);
   }
   for (const outcome of outcomes) {

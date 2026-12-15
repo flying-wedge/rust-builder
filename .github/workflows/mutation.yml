@@ -18,7 +18,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        # cargo-mutants shard indices are zero-based (k must be less than n).
+        shard: [0, 1, 2, 3]
     steps:
       - name: Check out the repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -33,7 +34,15 @@ jobs:
         with:
           tool: cargo-mutants@27.1.0
       - name: Run mutation tests (shard ${{ matrix.shard }}/4)
-        run: cargo mutants --timeout 120 --shard "${{ matrix.shard }}/4" --output "mutants-shard-${{ matrix.shard }}"
+        # cargo-mutants exits 2 when mutants are missed and 3 when a mutant
+        # times out. The report job scores those outcomes against the floor.
+        run: |
+          status=0
+          cargo mutants --timeout 120 --shard "${{ matrix.shard }}/4" --output "mutants-shard-${{ matrix.shard }}" || status=$?
+          case "$status" in
+            0 | 2 | 3) ;;
+            *) exit "$status" ;;
+          esac
       - name: Upload mutation results
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -59,7 +68,9 @@ jobs:
         with:
           pattern: mutants-full-*
           path: mutants
-          merge-multiple: true
+          # Keep each shard in its own directory so outcomes.json are not
+          # overwritten by later artifacts.
+          merge-multiple: false
       - name: Check the mutation score
         run: node .github/scripts/check-mutants.mjs mutants
 
